@@ -69,8 +69,8 @@ export class Gossip {
   choose(i) {
     const m = this.menu, o = m?.options[i]; if (!o) return; this.menu = null; const P = this.P, { v } = m, { s } = o, c = s.about;
     this.secrets = this.secrets.filter(x => x !== s); v.cool.gossip = F.gossipCooldown; v.told = (v.told ?? 0) + 1; P.ram.nod = 0.8; sound.whisper(); P.ui.whisper(`${c.name} ${s.lines[0]}`);
-    if (v.told > G.patience) { P.suspect(15); v.say('backfire'); v.go('snitch', 40, { x: P.ram.pos.x, z: P.ram.pos.z }); return P.ui.note(`${v.name} wonders why a ram knows so much. They run to the priest!`); }
-    const k = P.crime(v), t = this.tie(v, c), rumour = { about: c, lines: s.lines, lie: s.lie, level: 0, power: 1, heard: new Set(), hops: F.hops + (P.part === 'afternoon' ? 2 : 0) };
+    if (v.told > G.patience) { P.suspect(8); v.say('backfire'); v.go('snitch', 40, { x: P.ram.pos.x, z: P.ram.pos.z }); return P.ui.note(`${v.name} wonders why a ram knows so much. They run to the priest!`); }
+    const k = P.crime(v, s.lie ? 'lie' : 'gossip'), t = this.tie(v, c), rumour = { about: c, lines: s.lines, lie: s.lie, level: 0, power: 1, heard: new Set(), hops: F.hops + (P.part === 'afternoon' ? 2 : 0) };
     if (t) t.known = true;
     if (t?.kind === 'rival') { rumour.hops += 3; rumour.power = 1.35; P.ui.note(`${v.name} hath waited YEARS for this.`); }
     this.hear(v, rumour, F.whisper * k * (s.lie ? 0.6 : 1));
@@ -80,7 +80,7 @@ export class Gossip {
   }
   hear(v, r, amount) { // and then they simply must tell somebody
     v.lose('gossip', amount); r.heard.add(v); v.say('witness'); if (r.lie && v !== r.about) v.belief.set(r.about, (v.belief.get(r.about) ?? 0) + 45);
-    if (r.level >= G.tooFar && Math.random() < 0.5) { this.P.suspect(10); v.speak('Who began this? A black ram, they say!'); return this.P.ui.note('Thy rumour hath grown too wild. They say a black ram began it.'); }
+    if (r.level >= G.tooFar && Math.random() < 0.5) { this.P.suspect(5); v.speak('Who began this? A black ram, they say!'); return this.P.ui.note('Thy rumour hath grown too wild. They say a black ram began it.'); }
     const next = r.hops-- > 0 && this.P.around(v.pos, this.P.part === 'afternoon' ? 40 : 28, o => !r.heard.has(o) && !o.busy() && !o.asleep() && o.state !== 'tell')[0];
     if (next && v.state !== 'accuse') v.go('tell', 16, { to: next, rumour: r });
   }

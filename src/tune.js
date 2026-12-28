@@ -33,6 +33,8 @@ export const FAITH = {
   weakness: 1.6,      // multiplier for the crime a person can't bear
   repeat: 0.85,       // each repeat on the same person is this much weaker
   floor: 5,           // crimes alone can't take the last of someone's Faith: only an offer can
+  panic: 1.6,         // how much harder crimes hit by the time the village has fallen
+  tide: 8,            // with this few faithful left, the priests can't win anybody back
   temptable: 50,      // below this, an offer might work
   certain: 20,        // below this, it always does
   refusal: 5,         // Faith regained by turning you down
@@ -42,28 +44,28 @@ export const FAITH = {
 
 // The priest. One touch and the run is over.
 export const PRIEST = {
-  stroll: 3, hurry: 5.6, chase: 8.4,  // you trot at 5.5 and gallop at 11
+  stroll: 3, hurry: 5.6, chase: 8.2,  // you trot at 5.5 and gallop at 11
   anger: 0.22,                        // how much faster he gets by the time the village has fallen
-  sight: 28,                          // how far he can see
-  notice: 0.3, noticeSuspicion: 1,  // how fast he spots you, plus extra when the town is suspicious
-  warning: 1.2,                       // seconds he spends shouting before he charges
+  sight: 22,                          // how far he can see
+  notice: 0.22, noticeSuspicion: 0.4,  // how fast he spots you, plus extra when the town is suspicious
+  warning: 1.4,                       // seconds he spends shouting before he charges
   giveUp: 6,                          // seconds out of sight before he loses you
   touch: 1.15,
-  sermon: 6, sermonRange: 9, sermonFaith: 3.5, redeems: 0, // souls won back per sermon: 1, plus up to this many more as the village falls
+  sermon: 6, sermonRange: 9, sermonFaith: 2, redeems: 0, // souls won back per sermon: 1, plus up to this many more as the village falls
 };
 export const MISCHIEF = {
   breath: 6, breathBack: 0.7,                      // seconds of gallop, and how fast it returns
-  unseen: 1.35, seen: 6,                           // bonus for unseen crimes; Suspicion per witness
-  calm: 0.5, calmInnocent: 6, alarmed: 65,         // Suspicion lost per second; when villagers start shouting
+  unseen: 1.35, seen: 3,                           // bonus for unseen crimes; Suspicion per witness
+  calm: 0.1, calmInnocent: 2, alarmed: 85,         // Suspicion lost per second; when villagers start shouting
   mess: 11, hatTime: 60, jumpTime: 14, fireTime: 14, gasTime: 5, tow: 4,
 };
 
 // Orders for the souls you own.
 export const ORDERS = {
-  rest: 30,           // seconds before the same soul can be sent again
+  rest: 24,           // seconds before the same soul can be sent again
   babble: 7,          // how long they can keep the priest talking
-  tempt: 21,          // Faith a neighbour loses to them
-  confess: 45,        // Suspicion they take off you
+  tempt: 26,          // Faith a neighbour loses to them
+  confess: 22,        // Suspicion they take off you, at the cost of their soul
   riot: 9,            // seconds of smashing things up
 };
 
@@ -83,4 +85,26 @@ export const GOSSIP = {
   heartbreak: 38, debt: 28,           // Faith lost in a lovers' or a money row
   growth: 1.12, tooFar: 4,            // stronger with each telling, until it points back at you
   patience: 2,                        // whispers a person will take before they wonder about you
+};
+
+// All three are in town from the start. Anything not listed is the same as PRIEST above.
+export const PRIESTS = {
+  father: { at: [0, -30], home: [-45, -30], turf: 80 },
+  friar: { at: [4, 12], home: [10, 60], turf: 75, stroll: 3.6, hurry: 7, chase: 10.4, sight: 17, giveUp: 3.5, wind: 5, pant: 3.6, sermon: 3, sermonRange: 5, sermonFaith: 0, redeems: -1 },     // wind: seconds he can sprint
+  bishop: { at: [68, -58], home: [62, -40], turf: 75, stroll: 2, hurry: 4, chase: 6.2, sight: 26, notice: 0.17, giveUp: 9, sermon: 8, sermonRange: 12, sermonFaith: 2.5, feast: 9 },
+};
+export const SUSPICION = {
+  notches: [25, 50, 75],              // once crossed, it never falls below
+  again: 1.5,                         // the same trick twice in a row is this much more suspicious
+  near: 24,                           // no calming down with an enemy this close
+  convicted: 10, evidence: 6,         // taken off when a neighbour is blamed, and when you eat what you stole
+  hue: 45,                            // seconds of Hue and Cry at 100
+};
+export const KILLERS = {
+  butcher: { sight: 15, smell: 38, chase: 8.6, warning: 1, witness: 8 },             // smell: how far a grazing 'sheep' draws him
+  wolf: { sight: 26, chase: 9.4, warning: 1.6, light: 6.5 },
+  archer: { range: 42, aim: 2.4, commit: 0.6, rest: 5 },                             // commit: the aim stops following you this long before the shot
+  knight: { sight: 34, charge: 15, warning: 1.4, steer: 0.35, down: 5 },
+  hound: { behind: 9, speed: 5, sniff: 2.5, bark: 4, friend: 30 },                   // behind: seconds back along your trail
+  goose: { turf: 17, speed: 6.4, honk: 1.8 },
 };

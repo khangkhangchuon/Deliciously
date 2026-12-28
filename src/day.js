@@ -7,7 +7,7 @@ export const PARTS = ['dawn', 'day', 'afternoon', 'night'];
 export const partOf = clock => PARTS[Math.floor(clock / DAY.part) % 4];
 export const NEWS = {
   dawn: 'Dawn. Folk are stirring by their doors.', day: 'Day. Everyone is about, and everyone is watching.',
-  afternoon: 'Afternoon. Tongues are loosening: rumours travel further.', night: "Night falls. Most folk sleep. Keep out of the priest's lantern light!",
+  afternoon: 'Afternoon. Tongues are loosening: rumours travel further.', night: "Night falls. Most folk sleep. Mind the priests' lanterns.",
 };
 // at: how far through the whole day. Sky, light, strength, fill light, how near the mist is, how bright the windows are.
 const LOOKS = [

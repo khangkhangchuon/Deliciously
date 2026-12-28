@@ -1,12 +1,13 @@
 // The villagers: who they are, what they do all day, and how they lose their Faith.
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
-import { FAITH as F, MISCHIEF as M, ORDERS as O, THEFT as T, DAY } from './tune.js';
+import { FAITH as F, MISCHIEF as M, ORDERS as O, THEFT as T, DAY, SUSPICION as S, KILLERS } from './tune.js';
 import { part, box, cyl, blob, bake, model } from './build.js';
 import { SOLID, kindModel } from './world.js';
 import { lootName, FOOD, FOOLS, hatShape } from './loot.js';
 import { Nav } from './nav.js';
-import { Priest } from './priest.js';
+import { Priest, NAMES as PRIESTLY } from './priest.js';
+import { Butcher, Wolf, Archer, Knight, Hound, Goose, findPerches } from './killers.js';
 import { Life } from './life.js';
 import { Gossip } from './gossip.js';
 import { partOf, NEWS } from './day.js';
@@ -29,7 +30,7 @@ const FOLK = {
 };
 const WHO = [ // kind, trade, possession, x, z, how far they roam
   ['town', 'the gossip', 'purse', 5, 5, 8], ['town', 'the midwife', 'ladle', -6, -4, 8], ['town', 'the minstrel', 'lute', 3, -7, 8], ['town', 'the town crier', 'goblet', -4, 8, 8],
-  ['shop', 'the baker', 'bread', -5.4, 55, 3], ['shop', 'the cobbler', 'boot', 5.4, 55, 3], ['shop', 'the butcher', 'meat', -5.4, 64.5, 3], ['shop', 'the apothecary', 'potion', 5.4, 64.5, 3],
+  ['shop', 'the baker', 'bread', -5.4, 55, 3], ['shop', 'the cobbler', 'boot', 5.4, 55, 3], ['shop', 'the pie-maker', 'meat', -5.4, 64.5, 3], ['shop', 'the apothecary', 'potion', 5.4, 64.5, 3],
   ['shop', 'the tailor', 'shears', -5.4, 74, 3], ['shop', 'the candlemaker', 'candle', 5.4, 74, 3], ['shop', 'the fishmonger', 'fish', -5.4, 83.5, 3], ['shop', 'the bookseller', 'book', 5.4, 83.5, 3],
   ['rich', 'the wool merchant', 'purse', 69, -30, 8], ['rich', 'the magistrate', 'goblet', 72, -45, 8], ['rich', 'the widow', 'beads', 66, -56, 6], ['rich', 'the heir', 'lute', 75, -72, 7], ['rich', 'the moneylender', 'purse', 70, -90, 9],
   ['poor', 'the ratcatcher', 'ladle', 80, 28, 7], ['poor', 'the washer', 'doll', 91, 38, 6], ['poor', 'the beggar', 'boot', 80, 48, 7], ['poor', 'the orphan', 'doll', 102, 45, 7], ['poor', 'the ragpicker', 'purse', 80, 82, 8], ['poor', 'the swineherd', 'rake', 102, 88, 8],
@@ -58,7 +59,7 @@ const SAY = {
 };
 const LINES = { // what they mutter when nothing is wrong
   'the gossip': 'I never repeat a thing. Unless asked.', 'the midwife': 'Four babes this week. All ugly.', 'the minstrel': 'I know two songs. This is the other one.', 'the town crier': 'Hear ye! I forget the rest!',
-  'the baker': 'It is mostly flour. Mostly.', 'the cobbler': 'Left shoes, half price!', 'the butcher': 'Do not ask what is in it.', 'the apothecary': 'Leeches for that. Leeches for everything.', 'the tailor': 'Nobody hath two arms the same.', 'the candlemaker': 'I am paid by the wick.', 'the fishmonger': 'Fresh as Tuesday!', 'the bookseller': 'Nobody here can read.',
+  'the baker': 'It is mostly flour. Mostly.', 'the cobbler': 'Left shoes, half price!', 'the pie-maker': 'Do not ask what is in it.', 'the apothecary': 'Leeches for that. Leeches for everything.', 'the tailor': 'Nobody hath two arms the same.', 'the candlemaker': 'I am paid by the wick.', 'the fishmonger': 'Fresh as Tuesday!', 'the bookseller': 'Nobody here can read.',
   'the wool merchant': 'Fine fleece, that ram...', 'the magistrate': 'Guilty. Next!', 'the widow': 'My third husband was the quiet one.', 'the heir': 'Father cannot live for ever.', 'the moneylender': 'I count, therefore I am.',
   'the ratcatcher': 'I let a few go. Good for trade.', 'the washer': 'I know what everyone did, by the stains.', 'the beggar': 'Spare a turnip?', 'the orphan': 'I am not crying. It is the smoke.', 'the ragpicker': "One man's rags are my Sunday best.", 'the swineherd': 'The pig is cleverer than the priest.',
   'the potter': 'Please. Not the pots.', 'the tanner': 'One stops smelling it after a year.', 'the dyer': 'My hands were not always blue.', 'the sergeant': 'Stand up straight, dummy!', 'the archer': 'I meant to hit the barn.', 'the recruit': 'Which end is the sharp one?',
@@ -115,7 +116,7 @@ class Villager {
   lose(crime, amount) {
     if (this.mine) return 0;
     const weak = this.folk.weak === crime, n = this.times[crime] = (this.times[crime] ?? 0) + 1;
-    const hit = Math.min(this.faith - F.floor, amount * (weak ? F.weakness : 1) * F.repeat ** (n - 1));
+    const hit = Math.min(this.faith - F.floor, amount * (1 + F.panic * (1 - this.people.faithful().length / this.people.all.length)) * (weak ? F.weakness : 1) * F.repeat ** (n - 1));
     if (hit <= 0.5) return 0;
     this.faith -= hit; this.calm = 0; this.pop = `-${Math.round(hit)}${weak ? '!' : ''}`; this.popT = 1.4;
     return hit;
@@ -197,6 +198,7 @@ class Villager {
         if (this.walk(g.who.pos, 5, dt) < 1.7) {
           g.who.wake(); this.speak(g.words); const hit = g.who.lose(g.crime, g.hit) + this.lose(g.crime, g.own); if (!g.who.busy()) g.who.go('argue', 4, this); g.who.say('denied'); this.words = g.words;
           for (const v of P.around(this.pos, F.witnessRange, v => v !== this && v !== g.who && !v.asleep())) { v.lose('witness', F.quarrel); v.say('witness'); }
+          if (g.crime === 'framing') P.soothe(S.convicted);
           P.ui.note(`${g.note} Faith -${Math.round(hit)}`); this.go('argue', 4, g.who);
         }
         break;
@@ -213,8 +215,8 @@ class Villager {
       case 'gather': if (this.t <= 0) return this.go('wander', 1); if (this.walk(g, 4, dt) < 0.6) this.speed = 0; break;
       case 'flee': this.walk({ x: this.pos.x * 2 - g.x + 0.1, z: this.pos.z * 2 - g.z }, 5.5, dt); if (this.t <= 0) this.go('wander', 1); break;
       case 'snitch': // off to tell the priest where they saw you
-        if (this.t <= 0 || P.priest.hunting()) return this.go('wander', 1);
-        if (this.walk(P.priest.pos, 4.4, dt) < 2.6) { this.say('told'); P.suspect(15); P.priest.alarm(g); this.go('wander', 3); }
+        const pr = this.to ??= P.nearest(this.pos); if (this.t <= 0 || pr.hunting()) { this.to = null; return this.go('wander', 1); }
+        if (this.walk(pr.pos, 4.4, dt) < 2.6) { this.to = null; this.say('told'); P.suspect(6); pr.alarm(g); this.go('wander', 3); }
         break;
       case 'eat': this.faceTo(g, dt); if (this.t <= 0) this.go('wander', 1); break;
     }
@@ -260,8 +262,8 @@ class Villager {
     switch (this.state) {
       case 'babble':
         if (this.t <= 0) return done();
-        if (g) { if (P.priest.state === 'babble') return this.faceTo(P.priest.pos, dt); return this.t < O.babble && done(); }
-        if (this.walk(P.priest.pos, 6.5, dt) < 1.8) { this.say('babble'); this.goal = P.priest; this.t = O.babble + 1; P.priest.babble(this); }
+        if (g.near) { if (g.who.state === 'babble') return this.faceTo(g.who.pos, dt); return this.t < O.babble && done(); }
+        if (this.walk(g.who.pos, 6.5, dt) < 1.8) { this.say('babble'); g.near = true; this.t = O.babble + 1; g.who.babble(this); }
         break;
       case 'tempt':
         if (g.mine || this.t <= 0) return done();
@@ -306,10 +308,11 @@ export class People {
     this.nav = new Nav(field, ram); this.life = new Life(scene, field, this.nav, ram);
     const line = new THREE.BufferGeometry(); line.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
     this.rope = new THREE.Line(line, new THREE.LineBasicMaterial({ color: '#5b3a22' })); this.rope.frustumCulled = false; scene.add(this.rope);
-    this.spots = this.findSpots(); this.reset();
+    this.spots = this.findSpots(); this.perches = findPerches(field, RAPIER.Ray); this.gates = [[0, 108], [-108, 0], [108, 0], [0, -108]].map(([x, z]) => ({ x, z })); this.reset();
   }
   reset() {
-    if (this.priest) this.scene.remove(this.priest.m.root); this.priest = new Priest(this); this.suspicion = 0; this.lost = false; this.thrown = []; this.wreckT = 0;
+    for (const f of this.foes ?? []) f.gone(); const holy = [...PRIESTLY].sort(() => Math.random() - 0.5);
+    this.priests = ['father', 'friar', 'bishop'].map((rank, i) => new Priest(this, rank, holy[i])); this.foes = [...this.priests, new Goose(this)]; this.floor = 0; this.hue = 0; this.killer = null; this.tide = false; this.lastCrime = ''; this.suspicion = 0; this.lost = false; this.thrown = []; this.wreckT = 0;
     for (const v of this.all) this.scene.remove(v.m.root);
     this.dropMesh(); this.held = null; this.clock = 0; this.won = false; this.ui.quiet();
     const names = [...NAMES].sort(() => Math.random() - 0.5);
@@ -336,7 +339,7 @@ export class People {
   }
   loosen(t) { t.on = null; t.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true); }
   rob(t) { // it's gone. How long until they notice, and what will they conclude?
-    const v = t.owner; t.on = null; if (v.mine) return; const d = flatDist(v.pos, this.ram.pos), caught = d < 14 && !v.asleep() && !this.fooled(v) && this.canSee(v), k = this.crime(v); if (v.loss) return;
+    const v = t.owner; t.on = null; if (v.mine) return; const d = flatDist(v.pos, this.ram.pos), caught = d < 14 && !v.asleep() && !this.fooled(v) && this.canSee(v), k = this.crime(v, 'theft'); if (v.loss) return;
     v.loss = { kind: t.kind, k, t: caught ? 1.5 : T.unnoticed + (d > 14 ? T.away : 0), noticed: false, ram: caught ? T.caught : 0, blame: new Map(), asked: new Set(), age: 0 };
     this.ui.note(caught ? `${v.name} SAW thee take their ${lootName(t.kind)}!` : `Taken: ${v.name}'s ${lootName(t.kind)}. ${k > 1 ? 'Nobody saw.' : 'Somebody saw!'} Leave it by someone before they notice.`);
   }
@@ -356,7 +359,7 @@ export class People {
 
   // --- Being watched ---
   innocent() { // just a sheep, doing sheep things
-    const r = this.ram; return !!r.hidden || (!this.held && !r.tow && r.speed < 4 && this.life.flock(r.pos));
+    const r = this.ram; if (this.hue > 0) return false; return (!!r.hidden && !r.hidden.seen) || (!this.held && !r.tow && r.speed < 4 && this.life.flock(r.pos));
   }
   meek() { const r = this.ram; return r.grazing && !this.held && !r.tow; } // grazing alone: a black ram with no flock is still a bit odd
   fooled(v) { return !!this.ram.hat && FOOLS[this.ram.hat.slice(4)].includes(v.kind); }
@@ -366,14 +369,37 @@ export class People {
     this.ray.origin.x = v.pos.x; this.ray.origin.z = v.pos.z; this.ray.dir.x = Math.sin(a); this.ray.dir.z = Math.cos(a);
     return !this.field.world.castRay(this.ray, flatDist(p, v.pos), true, undefined, undefined, undefined, this.ram.body, c => !this.field.things.has(c.parent()?.handle));
   }
-  suspect(n) { this.suspicion = Math.min(100, this.suspicion + n); }
-  // Call for every crime. Returns how much harder it hits: more if nobody else saw.
-  crime(victim) {
-    const seers = this.around(this.ram.pos, F.witnessRange * (this.part === 'night' ? 0.6 : 1), v => v !== victim && !this.fooled(v) && this.canSee(v)), saw = seers.length; for (const v of seers) v.cool.saw = 60;
-    if (this.priest.sees()) this.priest.spot();
-    this.suspect(Math.min(3, saw) * M.seen); return saw ? 1 : M.unseen;
+  // --- Enemies ---
+  nearest(p) { return this.priests.reduce((a, b) => flatDist(b.pos, p) < flatDist(a.pos, p) ? b : a); }
+  get priest() { const p = this.ram.pos; return [...this.priests].sort((a, b) => b.hunting() - a.hunting() || flatDist(a.pos, p) - flatDist(b.pos, p))[0]; } // the one to worry about
+  hunted() { return this.foes.some(f => f.hunting()); }
+  raise(p, range) { for (const f of this.priests) if (flatDist(f.pos, p) < range) f.alarm(p); }
+  caught(by) { if (this.lost) return; this.lost = true; this.killer = by; sound.exorcise(); }
+  dismiss(f) { f.gone(); this.foes = this.foes.filter(o => o !== f); }
+  lit(p) { return this.part !== 'night' || this.field.lanterns.some(l => flatDist(l, p) < KILLERS.wolf.light) || this.priests.some(f => flatDist(f.pos, p) < 8); }
+  arrive(Kind, text) { // through whichever gate is furthest from you
+    const g = [...this.gates].sort((a, b) => flatDist(b, this.ram.pos) - flatDist(a, this.ram.pos))[0], f = new Kind(this, g.x, g.z); this.foes.push(f); this.ui.note(text); sound.bell(); return f;
   }
-  redeem(v) { v.mine = false; v.faith = Math.min(v.start, 45); v.times = {}; v.calm = 0; v.m.horns.visible = false; v.loss = null; v.say('redeemed'); v.go('wander', 2); if (![...this.field.things.values()].some(t => t.owner === v)) this.keep(v, v.item); this.ui.note(`${this.priest.name} hath won back ${v.name}!`); }
+  // Suspicion only ever ratchets: every notch crossed is there for good, and brings somebody with it.
+  suspect(n) {
+    if (this.hue > 0) return; this.suspicion = Math.min(100, this.suspicion + n);
+    for (const notch of S.notches) if (this.suspicion >= notch && this.floor < notch) {
+      this.floor = notch;
+      if (notch === 25) this.arrive(Butcher, 'Suspicion hath a notch! Gristle the Butcher is in town. He likes his sheep QUIET.');
+      if (notch === 50) { this.arrive(Archer, 'Another notch! Quill the Archer is on the rooftops, and Biscuit the Hound hath thy scent.'); this.arrive(Hound, 'Another notch! Quill the Archer is on the rooftops, and Biscuit the Hound hath thy scent.'); }
+      if (notch === 75) this.arrive(Knight, 'The last notch! Sir Reginald rides in. Sidestep his charge!');
+    }
+    if (this.suspicion >= 100) { this.hue = S.hue; this.hueT = 0; if (this.ram.hidden) this.ram.hidden.seen = true; this.ui.note('HUE AND CRY! The whole town is after thee! Survive!'); }
+  }
+  soothe(n) { if (this.hue <= 0) this.suspicion = Math.max(this.floor, this.suspicion - n); }
+  // Call for every crime. Returns how much harder it hits: more if nobody else saw.
+  crime(victim, what = 'mischief') {
+    const k = what === this.lastCrime ? S.again : 1; this.lastCrime = what;
+    const seers = this.around(this.ram.pos, F.witnessRange * (this.part === 'night' ? 0.6 : 1), v => v !== victim && !this.fooled(v) && this.canSee(v)), saw = seers.length; for (const v of seers) v.cool.saw = 60;
+    for (const f of this.priests) if (f.sees()) f.spot();
+    this.suspect(Math.min(3, saw) * M.seen * k); return saw ? 1 : M.unseen;
+  }
+  redeem(v, by = this.nearest(v.pos)) { v.mine = false; v.faith = Math.min(v.start, 32); v.times = {}; v.calm = 0; v.m.horns.visible = false; v.loss = null; v.say('redeemed'); v.go('wander', 2); if (![...this.field.things.values()].some(t => t.owner === v)) this.keep(v, v.item); this.ui.note(`${by.name} hath won back ${v.name}!`); }
 
   // --- What you can do right now, for the prompts and the keys ---
   options() {
@@ -385,7 +411,7 @@ export class People {
       o.use = { label: this.held.kind.startsWith('hat_') ? 'wear it' : `eat the ${lootName(this.held.kind)}` }; o.kick = { label: `fling the ${lootName(this.held.kind)}` };
     } else if (this.ram.tow) { o.steal = { label: 'let go' };
     } else {
-      const t = this.loose(); if (t) o.steal = { t, label: `take ${t.owner && !t.owner.mine ? `${t.owner.name}'s` : t.priest ? `${this.priest.name}'s` : 'the'} ${t.priest ? 'HAT' : lootName(t.kind)}` };
+      const t = this.loose(); if (t) o.steal = { t, label: `take ${t.owner && !t.owner.mine ? `${t.owner.name}'s` : t.priest ? `${t.priest.name}'s` : 'the'} ${t.priest ? 'HAT' : lootName(t.kind)}` };
       else { const w = this.nearThing(2.6, t => t.k.mass > 14); if (w) o.steal = { tow: w, label: `drag the ${lootName(w.kind)}` }; }
       const k = this.nearThing(2, t => t.k.mass <= 20 && !t.priest); if (k) o.kick = { t: k, label: `kick the ${lootName(k.kind)}` };
       const h = this.nearThing(2.7, t => t.kind === 'stack' || t.kind === 'cart'); o.hide = h ? { h, label: `hide in the ${h.kind === 'cart' ? 'cart' : 'hay'}` } : { label: 'play innocent' };
@@ -408,10 +434,10 @@ export class People {
     if (this.ram.tow) { this.ram.tow = null; return; }
     const o = this.options().steal; if (!o) return;
     if (o.tow) { this.ram.tow = o.tow; return sound.bite(); }
-    const { t } = o; if (t.priest) { this.field.remove(t); this.hold('hat_priest'); this.crime(); for (const v of this.around(this.priest.pos, 14)) v.lose('hat', 12); this.ui.note(`Thou hast ${this.priest.name}'s hat, and he hath not noticed. Yet.`); return sound.bite(); }
+    const { t } = o; if (t.priest) { this.field.remove(t); this.hold('hat_priest'); this.crime(null, 'hat'); for (const v of this.around(t.priest.pos, 14)) v.lose('hat', 12); this.ui.note(`Thou hast ${t.priest.name}'s hat, and he hath not noticed. Yet.`); return sound.bite(); }
     const owned = t.on; if (owned) this.rob(t); if (t.k.pieces) this.field.total--;
     this.field.remove(t); this.hold(t.kind, t.owner);
-    if (!t.k.loot) { this.crime(); for (const v of this.around(this.ram.pos, F.witnessRange, v => this.canSee(v)).slice(0, 3)) { v.lose('pilfer', F.pilfer); v.say('witness'); } }
+    if (!t.k.loot) { this.crime(null, 'pilfer'); for (const v of this.around(this.ram.pos, F.witnessRange, v => this.canSee(v)).slice(0, 3)) { v.lose('pilfer', F.pilfer); v.say('witness'); } }
     sound.bite();
   }
   hold(kind, owner) { this.held = { kind, owner }; this.dropMesh(); const m = this.mouth = kindModel(kind), big = this.field.kind(kind).loot ? 1 : 0.75; m.scale.setScalar(big); m.position.set(0, -0.2, 0.55); this.ram.m.head.add(m); }
@@ -424,6 +450,7 @@ export class People {
   }
   settle(t) { // something has landed by someone: supper, or evidence
     const { kind, owner } = t;
+    if (FOOD.has(kind) && this.foes.some(f => f.feed?.(t) || f.feast?.(t))) { if (t.k.pieces) this.field.total--; return; } // hounds and bishops first
     if (FOOD.has(kind)) { // the hungry can't resist
       const v = this.around(t.pos, 5, v => v.folk.weak === 'food' && !v.busy())[0];
       if (v) { this.field.remove(t); if (t.k.pieces) this.field.total--; const hit = v.lose('food', F.food); v.say('eat'); v.go('eat', 3, t.pos.clone()); this.ui.note(`${v.name} breaks their fast. Faith -${Math.round(hit)}`); return; }
@@ -448,7 +475,7 @@ export class People {
       const who = { poor: 'the poor', rich: 'the rich', shop: 'shopkeepers', craft: 'craftsmen', soldier: 'soldiers', farmer: 'farmers', pious: 'the pious', town: 'townsfolk' };
       r.wear(kind, kindModel(kind)); this.ui.note(kind === 'hat_priest' ? 'Bless thee, Father. Nearly everyone is fooled.' : `Very fetching. It fools ${FOOLS[kind.slice(4)].map(k => who[k]).join(' and ')}.`); return;
     }
-    sound.gulp(); r.breath = M.breath; r.winded = false; if (owner) this.ui.note('The evidence was delicious.');
+    sound.gulp(); r.breath = M.breath; r.winded = false; if (owner?.loss) { this.soothe(S.evidence); this.ui.note('The evidence was delicious. Suspicion falls a little.'); }
     if (kind === 'potion') { r.jumpy = M.jumpTime; this.ui.note('Thy legs tingle. Jump!'); }
     if (kind === 'candle') { r.fire = M.fireTime; this.ui.note('Thy belly burns. Headbutt to breathe fire!'); }
     if (kind === 'cabbage') { r.gas = M.gasTime; sound.gas(); this.ui.note('Oh dear. Cabbage. GO!'); }
@@ -464,7 +491,7 @@ export class People {
     if (t) { r.yaw = look; r.kickT = 0.32; t.body.setTranslation({ x: r.pos.x + f.x * 1.3, y: Math.max(t.pos.y, r.pos.y + 0.2), z: r.pos.z + f.z * 1.3 }, true); }
     else { const { kind, owner } = this.held; this.held = null; this.dropMesh(); t = this.field.spawn(kind, r.pos.x + f.x * 1.3, r.pos.z + f.z * 1.3, { y: r.pos.y }); t.owner = owner; r.nod = 0.3; r.yaw = a; }
     const from = t.body.translation(); let mark = null, best = 0.35;
-    for (const v of [...this.faithful(), this.priest]) {
+    for (const v of [...this.faithful(), ...this.foes.filter(f => f.pos.y < 2)]) {
       const dx = v.pos.x - from.x, dz = v.pos.z - from.z, d = Math.hypot(dx, dz), b = Math.atan2(dx, dz) - a, off = Math.abs(Math.atan2(Math.sin(b), Math.cos(b)));
       if (d < 24 && d > 0.8 && off < best) { best = off; mark = v; }
     }
@@ -473,11 +500,11 @@ export class People {
   }
   fling(t) { t.flying = 3; this.thrown.push(t); }
   land(t) { // a direct hit
-    t.vel.multiplyScalar(0.3); if (t.k.pieces) this.field.smash(t, new THREE.Vector3(t.vel.x, 0, t.vel.z)); else { t.body.setLinvel({ x: 0, y: 0, z: 0 }, true); t.flying = 0; if (flatDist(t.pos, this.priest.pos) < 1.2) this.priest.hit(t.kind); this.settle(t); }
+    t.vel.multiplyScalar(0.3); if (t.k.pieces) this.field.smash(t, new THREE.Vector3(t.vel.x, 0, t.vel.z)); else { t.body.setLinvel({ x: 0, y: 0, z: 0 }, true); t.flying = 0; for (const f of this.foes) if (flatDist(t.pos, f.pos) < 1.2 && !FOOD.has(t.kind)) f.hit(t.kind); this.settle(t); }
   }
   splat(p, t) { // a flung thing has burst over somebody
-    const pr = this.priest; if (flatDist(p, pr.pos) < 2.4) { pr.hit(t.kind); this.ui.note(`${pr.name} is ${{ hive: 'busy with bees', sack: 'blinded with flour', barrel: 'soaked in ale' }[t.kind] ?? 'splattered'}!`); }
-    const hit = this.around(p, 2.4); if (!hit.length) return; const k = this.crime(hit[0]);
+    for (const pr of this.foes) if (flatDist(p, pr.pos) < 2.4 && pr.pos.y < 2) { pr.hit(t.kind); this.ui.note(`${pr.name} is ${{ hive: 'busy with bees', sack: 'blinded with flour', barrel: 'soaked in ale' }[t.kind] ?? 'splattered'}!`); }
+    const hit = this.around(p, 2.4); if (!hit.length) return; const k = this.crime(hit[0], 'mess');
     for (const v of hit) {
       v.lose('mess', M.mess * k); if (t.kind === 'hive') { v.say('bees'); v.go('flee', 5, { x: p.x, z: p.z }); continue; }
       const n = this.around(v.pos, 9, o => !hit.includes(o) && !o.busy())[0]; // somebody must be to blame
@@ -486,7 +513,7 @@ export class People {
   }
   hide() { // into the hay, or out of it. Returns true if that's what happened.
     const r = this.ram; if (r.hidden) { this.climbOut(); return true; }
-    const h = this.options().hide?.h; if (!h || r.flop) return false; const seen = this.priest.hunting() && this.priest.sees();
+    const h = this.options().hide?.h; if (!h || r.flop) return false; const seen = this.hue > 0 || this.priests.some(f => f.hunting() && f.sees());
     r.hide(h, kindModel('stack'), seen); sound.rustle(); if (seen) this.ui.note('He saw thee climb in! GET OUT!'); return true;
   }
   climbOut(a = this.ram.yaw) {
@@ -497,7 +524,7 @@ export class People {
   wreckage(p, t) {
     if (t?.kind === 'stand') for (const o of this.field.things.values()) if (o.on === t) this.loosen(o);
     for (const v of this.around(p, 7, v => v.asleep())) v.wake();
-    if (t?.riot) { for (const v of this.around(p, F.witnessRange)) { v.lose('wreckage', F.wreckage); if (Math.random() < 0.4) v.say('witness'); } if (flatDist(p, this.priest.pos) < 80 && this.priest.state !== 'rush') this.priest.alarm(p); return; }
+    if (t?.riot) { for (const v of this.around(p, F.witnessRange)) { v.lose('wreckage', F.wreckage); if (Math.random() < 0.4) v.say('witness'); } const near = this.nearest(p); if (flatDist(p, near.pos) < 80 && near.state !== 'rush') near.alarm(p); return; }
     if (t?.flying > 0) this.splat(p, t); if (flatDist(p, this.ram.pos) > 12) return;
     if (this.wreckT <= this.clock) { this.wreckT = this.clock + 1.5; this.crime(); }
     for (const v of this.around(p, F.witnessRange)) if (!(v.cool.wreck > 0)) { v.cool.wreck = 1.5; v.lose('wreckage', F.wreckage); if (Math.random() < 0.5) v.say('witness'); }
@@ -510,12 +537,12 @@ export class People {
   order(what) {
     const free = this.ready(), pr = this.priest, ram = this.ram.pos; if (!free.length) return this.ui.note(this.all.some(v => v.mine) ? 'Thy souls are all busy or resting.' : 'Thou hast no souls to command yet.');
     const by = f => free.reduce((a, b) => f(b) < f(a) ? b : a); let v, text;
-    if (what === 'babble') { v = by(v => flatDist(v.pos, pr.pos)); v.go('babble', 25); text = `${v.name} goes to keep ${pr.name} talking.`; }
+    if (what === 'babble') { v = by(v => flatDist(v.pos, pr.pos)); v.go('babble', 25, { who: pr }); text = `${v.name} goes to keep ${pr.name} talking.`; }
     if (what === 'tempt') {
       let best = Infinity, mark; for (const a of free) for (const b of this.faithful()) { const d = flatDist(a.pos, b.pos); if (d < best && !(b.cool.tempted > 0)) { best = d; v = a; mark = b; } }
       if (!mark) return; mark.cool.tempted = 15; v.go('tempt', 30, mark); text = `${v.name} goes to work on ${mark.name}.`;
     }
-    if (what === 'confess') { v = by(v => -flatDist(v.pos, ram)); this.suspicion = Math.max(0, this.suspicion - O.confess); pr.alarm(v.pos); v.go('revel', 4); text = `${v.name} confesses to thy crimes, ${Math.round(flatDist(v.pos, ram))} paces away.`; }
+    if (what === 'confess') { v = by(v => -flatDist(v.pos, ram)); this.soothe(O.confess); this.nearest(v.pos).alarm(v.pos); this.redeem(v); v.say('confess'); v.cool.order = 0; this.ui.note(`${v.name} takes the blame, and is lost to thee. Suspicion falls.`); return sound.whisper(); }
     if (what === 'riot') {
       const can = free.filter(v => this.breakable(v.pos, 14)); if (!can.length) return this.ui.note('Nobody has anything left to smash.');
       const far = can.filter(v => flatDist(v.pos, ram) > 20); v = (far.length ? far : can).reduce((a, b) => flatDist(b.pos, ram) < flatDist(a.pos, ram) ? b : a); v.go('riot', O.riot); text = `${v.name} starts a riot.`;
@@ -525,13 +552,17 @@ export class People {
 
   step(dt) {
     if (this.won || this.lost) return;
-    this.clock += dt; const part = partOf(this.clock); if (part !== this.part) { this.part = part; sound.bell(); this.ui.note(NEWS[part]); if (part === 'dawn') sound.cock(); }
-    this.gossip.step(dt); this.life.step(dt); this.priest.step(dt); const r = this.ram;
-    this.suspicion = Math.max(0, this.suspicion - dt * (this.priest.hunting() ? 0 : this.innocent() ? M.calmInnocent : this.meek() ? M.calm * 4 : M.calm));
-    if (this.suspicion > M.alarmed && !this.innocent()) for (const v of this.around(r.pos, 7, v => !(v.cool.shout > 0) && !v.asleep() && !this.fooled(v) && !v.busy())) if (this.canSee(v)) { v.cool.shout = 15; v.say('shout'); this.priest.alarm(r.pos); }
+    this.clock += dt; const part = partOf(this.clock); if (part !== this.part) { this.part = part; sound.bell(); this.ui.note(NEWS[part]); if (part === 'dawn') sound.cock(); if (part === 'night') { this.arrive(Wolf, `${NEWS.night} A wolf is over the wall, and it fears the light.`); sound.howl(); } }
+    this.gossip.step(dt); this.life.step(dt); for (const f of [...this.foes]) f.step(dt); const r = this.ram;
+    if (!this.foes.some(f => f.hunting() || (f.constructor !== Goose && flatDist(f.pos, r.pos) < S.near))) this.soothe(dt * (this.innocent() ? M.calmInnocent : this.meek() ? M.calm * 3 : M.calm));
+    if (this.hue > 0) {
+      this.hue -= dt; if ((this.hueT -= dt) <= 0) { this.hueT = 2.4; sound.bell(); this.raise(r.pos, 400); for (const v of this.around(r.pos, 16, v => !v.asleep()).slice(0, 2)) v.say('shout'); }
+      if (this.hue <= 0) { this.hue = 0; this.suspicion = this.floor; this.ui.note('The Hue and Cry is over. Thou LIVEST.'); }
+    }
+    if (this.suspicion > M.alarmed && !this.innocent()) for (const v of this.around(r.pos, 7, v => !(v.cool.shout > 0) && !v.asleep() && !this.fooled(v) && !v.busy())) if (this.canSee(v)) { v.cool.shout = 15; v.say('shout'); this.nearest(r.pos).alarm(r.pos); }
     for (const t of this.thrown) {
       t.flying -= dt; if (t.gone || t.flying > 2.95) continue; const v = t.body.linvel();
-      if (t.pos.y < 2.3 && [...this.faithful(), this.priest].some(o => flatDist(o.pos, t.pos) < 1)) this.land(t); else if (t.flying < 2.5 && Math.hypot(v.x, v.y, v.z) < 1) t.flying = 0;
+      if (t.pos.y < 2.3 && [...this.faithful(), ...this.foes].some(o => o.pos.y < 2 && flatDist(o.pos, t.pos) < 1)) this.land(t); else if (t.flying < 2.5 && Math.hypot(v.x, v.y, v.z) < 1) t.flying = 0;
     }
     this.thrown = this.thrown.filter(t => !t.gone && t.flying > 0);
     if (r.tow) { // a rope's length behind
@@ -542,10 +573,11 @@ export class People {
       }
     }
     for (const v of this.all) v.step(dt);
+    if (!this.tide && this.faithful().length <= F.tide) { this.tide = true; sound.bell(); this.ui.note('THE TIDE HATH TURNED! The priests can win back no more souls. Finish it!'); }
     if (this.all.every(v => v.mine)) this.won = true;
   }
   draw(dt, alpha, time) {
-    for (const v of this.all) v.draw(dt, alpha, time); this.priest.draw(dt, alpha, time); this.life.draw(time);
+    for (const v of this.all) v.draw(dt, alpha, time); for (const f of this.foes) f.draw(dt, alpha, time); this.life.draw(time);
     const t = this.ram.tow; this.rope.visible = !!t; if (!t) return;
     const f = this.ram.forward(), p = this.ram.pos, a = this.rope.geometry.attributes.position; a.setXYZ(0, p.x + f.x * 0.9, p.y + 0.5, p.z + f.z * 0.9); a.setXYZ(1, t.pos.x, t.pos.y + 0.1, t.pos.z); a.needsUpdate = true;
   }

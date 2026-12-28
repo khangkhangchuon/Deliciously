@@ -37,7 +37,7 @@ const keys = new Set(), look = { yaw: 0, pitch: 0.3, dist: TUNE.cameraDistance }
 let playing = false, grazeKey = false;
 function restart() {
   field.reset(); ram.reset(); people.reset(); look.yaw = ram.yaw + Math.PI;
-  document.querySelector('h1').textContent = 'Deliciously'; document.getElementById('go').textContent = 'Click to play';
+  document.querySelector('h1').textContent = 'Deliciously'; document.getElementById('go').textContent = 'Click to play'; document.getElementById('tip').textContent = '';
 }
 function win() {
   const old = best(), t = people.clock; if (!old || t < old) saveBest(t);
@@ -46,8 +46,8 @@ function win() {
   sound.bell(); pause(); document.exitPointerLock?.();
 }
 function lose() {
-  document.querySelector('h1').textContent = 'Exorcised!';
-  document.getElementById('go').textContent = `${people.priest.name} laid hands on thee after ${clockText(people.clock)}, with ${people.all.length - people.faithful().length} souls thine. Click to try again`;
+  document.querySelector('h1').textContent = people.killer.priest ? 'Exorcised!' : 'Slain!';
+  document.getElementById('go').textContent = `${people.killer.name} ${people.killer.fate} after ${clockText(people.clock)}, with ${people.all.length - people.faithful().length} souls thine. Click to try again`; document.getElementById('tip').textContent = people.killer.tip;
   pause(); document.exitPointerLock?.();
 }
 function play() {
@@ -133,10 +133,10 @@ const sign = document.getElementById('place');
 let place = '';
 function frame(now) {
   const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now;
-  for (spare += dt * (people.gossip.menu ? 0.12 : 1); spare >= TICK; spare -= TICK) tick();
+  for (spare += dt * (people.gossip.menu ? 0.12 : hud.slow > 0 && playing ? 0.25 : 1); spare >= TICK; spare -= TICK) tick();
   const alpha = ram.freeze > 0 ? 1 : spare / TICK;
   ram.draw(dt, alpha, now / 1000); field.draw(dt, alpha, now / 1000); people.draw(dt, playing ? alpha : 1, now / 1000); moveCamera(dt, now / 1000);
-  if (playing) sound.music(people.priest.hunting());
+  if (playing) sound.music(people.hunted());
   const here = placeName(ram.pos.x, ram.pos.z);
   if (playing && here && here !== place) { sign.textContent = place = here; sign.getAnimations().forEach(a => a.cancel()); sign.animate([{ opacity: 0 }, { opacity: 1, offset: 0.15 }, { opacity: 1, offset: 0.75 }, { opacity: 0 }], 3500); }
   camera.updateMatrixWorld(); sky.draw(people.clock, ram.m.root.position, camera.position); hud.draw(dt, people, camera, look, field);
