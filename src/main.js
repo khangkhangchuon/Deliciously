@@ -6,6 +6,7 @@ import { Ram } from './ram.js';
 import { START, placeName, taken } from './village.js';
 import { People } from './people.js';
 import { Hud, clockText, best, saveBest } from './hud.js';
+import { Sky } from './day.js';
 import { wakeSound, sound } from './sound.js';
 
 await RAPIER.init();
@@ -16,7 +17,7 @@ document.body.prepend(renderer.domElement);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#9fd4ee');
 scene.fog = new THREE.Fog('#b9e0ee', 130, 420);
-scene.add(new THREE.HemisphereLight('#dff2ff', '#87a860', 1.7));
+const hemi = new THREE.HemisphereLight('#dff2ff', '#87a860', 1.7); scene.add(hemi);
 const sun = new THREE.DirectionalLight('#fff0cf', 2.6);
 sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.normalBias = 0.04;
 Object.assign(sun.shadow.camera, { left: -38, right: 38, top: 38, bottom: -38, near: 1, far: 150 });
@@ -28,12 +29,12 @@ function resize() {
 }
 addEventListener('resize', resize); resize();
 
-const field = new Field(scene), ram = new Ram(scene, field), hud = new Hud(), people = new People(scene, field, ram, hud);
+const field = new Field(scene), ram = new Ram(scene, field), hud = new Hud(), people = new People(scene, field, ram, hud), sky = new Sky(scene, field, sun, hemi);
 
 // ---- Input ----
 const canvas = renderer.domElement, start = document.getElementById('start');
 const keys = new Set(), look = { yaw: 0, pitch: 0.3, dist: TUNE.cameraDistance };
-let playing = false;
+let playing = false, grazeKey = false;
 function restart() {
   field.reset(); ram.reset(); people.reset(); look.yaw = ram.yaw + Math.PI;
   document.querySelector('h1').textContent = 'Deliciously'; document.getElementById('go').textContent = 'Click to play';
@@ -44,14 +45,19 @@ function win() {
   document.getElementById('go').textContent = `${clockText(t)}${!old || t < old ? ', thy best yet' : ` (best ${clockText(old)})`}. Click to corrupt it anew`;
   sound.bell(); pause(); document.exitPointerLock?.();
 }
+function lose() {
+  document.querySelector('h1').textContent = 'Exorcised!';
+  document.getElementById('go').textContent = `${people.priest.name} laid hands on thee after ${clockText(people.clock)}, with ${people.all.length - people.faithful().length} souls thine. Click to try again`;
+  pause(); document.exitPointerLock?.();
+}
 function play() {
-  if (people.won) restart();
+  if (people.won || people.lost) restart();
   wakeSound(); if (!playing) sound.bell(); playing = true; start.classList.add('hidden');
   look.yaw = ram.yaw + Math.PI;
   // If the browser refuses to capture the mouse, dragging still works.
   try { canvas.requestPointerLock()?.catch?.(() => {}); } catch { /* same */ }
 }
-function pause() { playing = false; keys.clear(); start.classList.remove('hidden'); }
+function pause() { playing = false; keys.clear(); people.gossip.menu = null; start.classList.remove('hidden'); }
 start.addEventListener('click', play);
 const record = best(); if (record) document.getElementById('go').textContent = `Click to play. Thy best time: ${clockText(record)}`;
 document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement) pause(); });
@@ -60,7 +66,8 @@ addEventListener('mousemove', e => {
   look.yaw -= e.movementX * TUNE.mouse;
   look.pitch = THREE.MathUtils.clamp(look.pitch + e.movementY * TUNE.mouse, -0.15, 1.3);
 });
-canvas.addEventListener('mousedown', e => { if (playing && e.button === 0) butt(); });
+canvas.addEventListener('mousedown', e => { if (!playing) return; if (e.button === 0) butt(); if (e.button === 2) people.kick(look.yaw); });
+addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('wheel', e => { look.dist = THREE.MathUtils.clamp(look.dist + e.deltaY * 0.005, 3, 12); }, { passive: true });
 addEventListener('keydown', e => {
   if (!playing || e.metaKey || e.ctrlKey) return;
@@ -68,17 +75,23 @@ addEventListener('keydown', e => {
   keys.add(e.code);
   if (e.repeat) return;
   if (e.code === 'Escape') pause();
-  if (e.code === 'Space') ram.jump();
+  if (e.code === 'Space') { if (ram.hidden) people.climbOut(look.yaw + Math.PI); else ram.jump(); }
+  if (e.code === 'KeyC') grazeKey = !people.hide();
+  if (e.code === 'KeyX') people.use();
+  const pickN = /^Digit([1-9])$/.exec(e.code); if (pickN && people.gossip.menu) return people.gossip.choose(pickN[1] - 1);
+  const order = { Digit1: 'babble', Digit2: 'tempt', Digit3: 'confess', Digit4: 'riot' }[e.code]; if (order) people.order(order);
+  if (e.code === 'KeyV') people.kick(look.yaw);
+  if (e.code === 'KeyM') sound.mute = !sound.mute;
   if (e.code === 'KeyE') butt();
   if (e.code === 'KeyF') people.steal();
-  if (e.code === 'KeyG') people.gossip();
+  if (e.code === 'KeyG') people.whisper();
   if (e.code === 'KeyQ') ram.toggleFlop();
   if (e.code === 'KeyB') people.offer();
   if (e.code === 'KeyR') restart();
 });
 addEventListener('keyup', e => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
-function butt() { people.drop(); ram.butt(); } // nobody headbutts with their mouth full
+function butt() { if (ram.hidden) return people.climbOut(look.yaw + Math.PI); people.drop(); people.breathe(); ram.butt(); } // nobody headbutts with their mouth full
 const held = (...codes) => codes.some(c => keys.has(c)) ? 1 : 0;
 function wish() { // which way the player is asking to go, relative to the camera
   const x = held('KeyD', 'ArrowRight') - held('KeyA', 'ArrowLeft'), z = held('KeyW', 'ArrowUp') - held('KeyS', 'ArrowDown');
@@ -92,10 +105,12 @@ const TICK = 1 / 60, aim = new THREE.Vector3(START.x, 1, START.z), dir = new THR
 let spare = 0, last = performance.now(), camDist = look.dist;
 function tick() {
   if (ram.freeze > 0) { ram.freeze -= TICK; return; } // brief pause on impact, for weight
+  ram.grazing = playing && grazeKey && keys.has('KeyC') && !ram.flop;
   ram.step(TICK, playing ? wish() : null, held('ShiftLeft', 'ShiftRight') === 1);
   if (playing) people.step(TICK);
   field.step(TICK); ram.sync();
   if (playing && people.won) win();
+  if (playing && people.lost) lose();
 }
 function moveCamera(dt, time) {
   if (!playing) look.yaw += dt * 0.12;
@@ -118,13 +133,13 @@ const sign = document.getElementById('place');
 let place = '';
 function frame(now) {
   const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now;
-  for (spare += dt; spare >= TICK; spare -= TICK) tick();
+  for (spare += dt * (people.gossip.menu ? 0.12 : 1); spare >= TICK; spare -= TICK) tick();
   const alpha = ram.freeze > 0 ? 1 : spare / TICK;
   ram.draw(dt, alpha, now / 1000); field.draw(dt, alpha, now / 1000); people.draw(dt, playing ? alpha : 1, now / 1000); moveCamera(dt, now / 1000);
-  sun.target.position.copy(ram.m.root.position); sun.position.copy(sun.target.position).add({ x: 33, y: 57, z: 24 });
+  if (playing) sound.music(people.priest.hunting());
   const here = placeName(ram.pos.x, ram.pos.z);
   if (playing && here && here !== place) { sign.textContent = place = here; sign.getAnimations().forEach(a => a.cancel()); sign.animate([{ opacity: 0 }, { opacity: 1, offset: 0.15 }, { opacity: 1, offset: 0.75 }, { opacity: 0 }], 3500); }
-  camera.updateMatrixWorld(); hud.draw(dt, people, camera, look, field);
+  camera.updateMatrixWorld(); sky.draw(people.clock, ram.m.root.position, camera.position); hud.draw(dt, people, camera, look, field);
   field.fadeTrees(dt, camera.position, ram.m.root.position);
   renderer.render(scene, camera);
 }

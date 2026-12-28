@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
-import { TUNE } from './tune.js';
+import { TUNE, MISCHIEF as M } from './tune.js';
 import { RAM_GROUP } from './world.js';
 import { START } from './village.js';
 import { part } from './build.js';
@@ -73,6 +73,8 @@ export class Ram {
   reset() {
     this.yaw = START.yaw; this.flop = 0; this.buttT = 0; this.cool = 0; this.air = 0; this.jumpAsk = 0;
     this.phase = 0; this.bleatT = 0; this.landT = 0; this.pitch = 0; this.slope = 0; this.hit = new Set();
+    this.hidden = null; this.grazing = false; this.tow = null; this.breath = M.breath; this.winded = false; this.speed = 0; this.kickT = 0; this.jumpy = 0; this.fire = 0; this.gas = 0; this.wear(null);
+    this.body.setEnabled(true); this.cover?.removeFromParent(); this.cover = null;
     this.body.setEnabledRotations(false, false, false, true); this.collider.setFriction(0);
     this.body.setTranslation({ x: START.x, y: 0.6, z: START.z }, true); this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
     this.body.setAngvel({ x: 0, y: 0, z: 0 }, true); this.body.setRotation(this.facing(), true);
@@ -86,15 +88,25 @@ export class Ram {
   }
 
   bleat() { if (this.bleatT <= 0) { this.bleatT = 0.8; sound.bleat(); } }
+  wear(kind, mesh) { this.hat = kind; this.hatT = M.hatTime; this.hatMesh?.removeFromParent(); this.hatMesh = mesh; if (mesh) { mesh.position.set(0, kind === 'hat_priest' ? 0.34 : 0.28, -0.02); this.m.head.add(mesh); } }
+  hide(spot, cover, seen) { // tuck himself inside, horns showing
+    this.hidden = { spot, seen }; this.cover = cover; cover.position.set(spot.pos.x, 0.65, spot.pos.z); this.m.root.parent.add(cover); this.speed = 0; this.buttT = 0;
+    this.body.setLinvel({ x: 0, y: 0, z: 0 }, true); this.body.setTranslation({ x: spot.pos.x, y: 0.42, z: spot.pos.z }, true); this.body.setEnabled(false);
+  }
+  burst(a) {
+    this.hidden = null; this.cover.removeFromParent(); this.cover = null; this.yaw = a; const p = this.body.translation(); this.body.setEnabled(true);
+    this.body.setTranslation({ x: p.x + Math.sin(a) * 2, y: 0.7, z: p.z + Math.cos(a) * 2 }, true); this.body.setLinvel({ x: Math.sin(a) * 9, y: 5, z: Math.cos(a) * 9 }, true); this.air = 0.2; this.shake = 0.4;
+  }
   jump() { this.jumpAsk = 0.14; }
   butt() {
-    if (this.flop || this.cool > 0) return;
+    if (this.flop || this.cool > 0 || this.hidden) return;
     this.cool = TUNE.buttCooldown; this.buttT = 0.28; this.hit.clear();
     const f = this.forward(), v = this.body.linvel(), run = Math.max(0, v.x * f.x + v.z * f.z);
     this.buttSpeed = run + TUNE.buttLunge;
     this.body.setLinvel({ x: f.x * this.buttSpeed, y: v.y, z: f.z * this.buttSpeed }, true);
   }
   toggleFlop() {
+    if (this.hidden) return;
     if (!this.flop) this.goLimp(Infinity);
     else if (this.limpFor > 0.4) this.standUp();
   }
@@ -135,6 +147,10 @@ export class Ram {
   step(dt, wish, galloping) {
     const v = this.body.linvel(), speed = Math.hypot(v.x, v.z);
     this.cool -= dt; this.bleatT -= dt; this.jumpAsk -= dt; this.landT -= dt;
+    this.speed = speed; this.kickT -= dt; this.jumpy -= dt; this.fire -= dt; this.gas -= dt; if (this.hat && (this.hatT -= dt) <= 0) this.wear(null);
+    galloping = galloping && !!wish && !this.winded && !this.tow && !this.grazing && !this.hidden && !this.flop;
+    if (galloping && this.gas <= 0) { this.breath -= dt; if (this.breath <= 0) this.winded = true; } else { this.breath = Math.min(M.breath, this.breath + M.breathBack * dt); if (this.breath > M.breath * 0.35) this.winded = false; }
+    if (this.hidden) return;
     if (this.body.translation().y < -5) return this.reset();
     if (this.flop) {
       this.limpFor += dt; this.flop -= dt;
@@ -153,7 +169,7 @@ export class Ram {
         const diff = wrap(Math.atan2(wish.x, wish.z) - this.yaw);
         const turn = THREE.MathUtils.lerp(TUNE.trotTurn, TUNE.gallopTurn, THREE.MathUtils.clamp((speed - TUNE.trot) / (TUNE.gallop - TUNE.trot), 0, 1)) * dt;
         this.yaw = wrap(this.yaw + THREE.MathUtils.clamp(diff, -turn, turn));
-        target = (galloping ? TUNE.gallop : TUNE.trot) * Math.max(0.25, Math.cos(diff));
+        target = (this.grazing ? 1.1 : this.tow ? M.tow : (galloping ? TUNE.gallop : TUNE.trot) * (this.gas > 0 ? 1.5 : 1)) * Math.max(0.25, Math.cos(diff));
       }
       const f = this.forward(), k = ease(this.air < 0.1 ? TUNE.grip * (target > speed ? 0.6 : 1) : TUNE.airGrip, dt);
       const nx = v.x + (f.x * target - v.x) * k, nz = v.z + (f.z * target - v.z) * k;
@@ -163,7 +179,7 @@ export class Ram {
       }
     }
     if (this.jumpAsk > 0 && this.air < 0.12) {
-      const n = this.body.linvel(); this.body.setLinvel({ x: n.x, y: TUNE.jump, z: n.z }, true);
+      const n = this.body.linvel(); this.body.setLinvel({ x: n.x, y: TUNE.jump * (this.jumpy > 0 ? 1.65 : 1), z: n.z }, true);
       this.jumpAsk = 0; this.air = 1e-3 + 0.12;
     }
     this.body.setRotation(this.facing(), true);
@@ -207,9 +223,11 @@ export class Ram {
     const ang = (o, key, to) => { o.rotation[key] += (to - o.rotation[key]) * k; };
 
     this.pitch += ((flying ? THREE.MathUtils.clamp(-v.y * 0.06, -0.45, 0.45) : this.flop ? 0 : this.slope) - this.pitch) * k;
-    tilt.rotation.x = this.pitch + (flying ? 0 : Math.sin(ph) * 0.11 * run);
+    const kick = this.kickT > 0 ? Math.sin(this.kickT / 0.32 * Math.PI) : 0;
+    tilt.rotation.x = this.pitch + kick * 0.55 + (flying ? 0 : Math.sin(ph) * 0.11 * run);
     legs.forEach(({ hip, knee, front, left }, i) => {
       if (this.flop) { ang(hip, 'x', (front ? -0.9 : 0.9) + Math.sin(time * 17 + i * 2) * 0.35); ang(knee, 'x', 0.5); return; }
+      if (kick && !front) { ang(hip, 'x', 1.7); ang(knee, 'x', 0); return; }
       if (flying) { ang(hip, 'x', front ? -0.95 : 0.95); ang(knee, 'x', front ? 0.7 : 0.2); return; }
       const trotPh = ph + (front === left ? 0 : Math.PI), gallopPh = ph + (front ? 0 : 2.4) + (left ? 0.35 : 0);
       const swing = THREE.MathUtils.lerp(Math.sin(trotPh) * 0.55, Math.sin(gallopPh) * 0.95, run) * go;
@@ -223,7 +241,7 @@ export class Ram {
     tail.rotation.y = Math.sin(time * (this.bleatT > 0 ? 34 : 9)) * 0.55;
     const butting = this.buttT > 0, bleating = this.bleatT > 0;
     this.nod = Math.max(0, (this.nod ?? 0) - dt);
-    ang(neck, 'x', butting ? 0.85 : this.nod > 0 ? 0.15 + Math.sin(time * 16) * 0.2 : bleating ? -0.35 : run * 0.4 + Math.sin(ph * 2) * 0.05 * go);
+    ang(neck, 'x', butting ? 0.85 : this.grazing && !this.hidden ? 1.5 + Math.sin(time * 9) * 0.08 : this.nod > 0 ? 0.15 + Math.sin(time * 16) * 0.2 : bleating ? -0.35 : run * 0.4 + Math.sin(ph * 2) * 0.05 * go);
     ang(head, 'x', butting ? 0.65 : bleating ? -0.3 + Math.sin(time * 60) * 0.05 : -run * 0.25);
     ang(head, 'y', go < 0.2 && !butting ? Math.sin(time * 0.7) * Math.sin(time * 0.31) * 0.6 : 0);
     ang(head, 'z', this.flop ? Math.sin(time * 9) * 0.4 : 0);

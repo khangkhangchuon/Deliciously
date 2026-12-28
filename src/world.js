@@ -42,6 +42,17 @@ const KINDS = {
     mass: 9, sound: 'thud', shape: () => cuboid(0.65, 0.4, 0.42).setRestitution(0.35), lift: 0.4,
     build(g) { part(g, box(1.3, 0.8, 0.84), STRAW); for (const x of [-0.35, 0.35]) part(g, box(0.06, 0.83, 0.87), '#a97c32', x); },
   },
+  stack: { // big enough for a ram
+    fixed: true, shape: () => cylinder(0.65, 1.05), lift: 0.65,
+    build(g) { part(g, blob(1.25), STRAW, 0, -0.25).scale.y = 0.85; part(g, blob(0.85), '#eccb6a', 0, 0.35).scale.y = 0.8; for (let i = 0; i < 9; i++) part(g, box(0.05, 0.6, 0.05), '#c99f45', Math.cos(i * 0.7) * 0.95, 0.1 + (i % 3) * 0.2, Math.sin(i * 0.7) * 0.95, 0.5, i, 0.6); },
+  },
+  stand: { // where someone keeps the things they're proud of
+    fixed: true, toughness: 5, sound: 'crack', colors: [WOOD, WOOD_LIGHT], pieces: 5, shape: () => cuboid(0.42, 0.32, 0.32), lift: 0.32,
+    build(g) {
+      part(g, box(0.9, 0.09, 0.7), WOOD_LIGHT, 0, 0.28); for (const x of [-0.36, 0.36]) for (const z of [-0.26, 0.26]) part(g, box(0.09, 0.56, 0.09), WOOD_DARK, x, -0.04, z);
+      part(g, box(0.09, 1.55, 0.09), WOOD_DARK, 0, 0.45, -0.38); part(g, box(0.5, 0.08, 0.08), WOOD_DARK, 0, 1.18, -0.36);
+    },
+  },
   cauldron: {
     mass: 14, sound: 'clang', shape: () => ball(0.42), lift: 0.42,
     build(g) { part(g, blob(0.42), IRON); part(g, cyl(0.36, 0.33, 0.14), '#3b3c42', 0, 0.33); part(g, cyl(0.3, 0.3, 0.03), '#7d9a3c', 0, 0.4); },
@@ -165,6 +176,8 @@ export class Field {
     this.solids = new Set(); // bodies hard enough to knock the ram silly
     this.spinners = [];
     this.trees = [];
+    this.chimneys = [];
+    this.lanterns = [];
     this.debris = [];
     buildVillage(this);
     this.reset();
@@ -226,10 +239,14 @@ export class Field {
     if (t.gone || !t.k.pieces) return;
     const p = t.body.translation(), r = t.body.rotation(), q = new THREE.Quaternion(r.x, r.y, r.z, r.w);
     const w = t.k.spread ?? 0.3, h = t.k.tall ?? 0.35;
-    this.remove(t); this.smashed++; sound[t.k.sound](); this.onSmash?.(p);
-    for (let i = 0; i < t.k.pieces; i++) {
-      const size = t.k.round ? [0.2, 0.14, 0.2] : t.k.chunky ? [rand(0.15, 0.35), rand(0.12, 0.3), 0.16] : [rand(0.08, 0.16), rand(0.07, 0.12), rand(0.35, 0.75)];
-      const mesh = new THREE.Group(); part(mesh, UNIT, pick(t.k.colors)).scale.set(...size);
+    this.remove(t); this.smashed++; sound[t.k.sound](); this.onSmash?.(p, t);
+    this.scatter(p, q, w, h, t.k, push);
+  }
+  // Throw bits about. Also used for straw and flame.
+  scatter(p, q, w, h, k, push, shine = false) {
+    for (let i = 0; i < k.pieces; i++) {
+      const size = k.round ? [0.2, 0.14, 0.2] : k.chunky ? [rand(0.15, 0.35), rand(0.12, 0.3), 0.16] : [rand(0.08, 0.16), rand(0.07, 0.12), rand(0.35, 0.75)];
+      const mesh = new THREE.Group(); const bit = part(mesh, UNIT, pick(k.colors)); if (shine) bit.material = new THREE.MeshBasicMaterial({ color: bit.material.color }); bit.scale.set(...size);
       const o = new THREE.Vector3(rand(-w, w), rand(-h, h), rand(-0.2, 0.2)).applyQuaternion(q).add(p);
       o.y = Math.max(0.15, o.y);
       const body = this.world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(o.x, o.y, o.z)

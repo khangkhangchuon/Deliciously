@@ -1,7 +1,7 @@
 // The walled village: what stands where. North is -z; doors face +z before rotation.
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
-import { part, glow, box, cyl, blob, arch, prism, cross, bake, model } from './build.js';
+import { part, glow, lamp, box, cyl, blob, arch, prism, cross, bake, model } from './build.js';
 
 export const TOWN = 120;                       // half the width of the village
 export const START = { x: 0, z: 98, yaw: Math.PI }; // in the pen, looking up the road to the church
@@ -17,6 +17,8 @@ function rnd() { state = (state + 0x6D2B79F5) | 0; let t = Math.imul(state ^ (st
 const rand = (a, b) => a + rnd() * (b - a), pick = a => a[Math.floor(rnd() * a.length)];
 
 let field;
+export const WHEAT = { x: -92, z: 92, w: 34, d: 28 };
+export const inWheat = p => p.y < 1.2 && Math.abs(p.x - WHEAT.x) < WHEAT.w / 2 && Math.abs(p.z - WHEAT.z) < WHEAT.d / 2;
 export const taken = []; // footprints, so grass and trees keep out of buildings and roads
 function claim(x, z, w, d, ry = 0, tag = 'building') {
   const c = Math.abs(Math.cos(ry)), s = Math.abs(Math.sin(ry));
@@ -53,14 +55,21 @@ function house(x, z, ry, { w = rand(5.8, 7.2), d = 5, floors = rnd() < 0.5 ? 2 :
       for (const zz of [-1, 0, 1]) part(g, box(0.1, h, 0.18), TIMBER, s * (fw / 2 + 0.02), y + h / 2, zz * (fd / 2 - 0.09));
     }
     for (const k of f ? [-1, 0, 1] : shop ? [-1] : [-1, 1]) {
-      part(g, box(0.95, 0.95, 0.16), TIMBER, k * fw * 0.3, y + 1.45, fd / 2 + 0.03); part(g, box(0.75, 0.75, 0.2), '#e9c873', k * fw * 0.3, y + 1.45, fd / 2 + 0.03);
+      part(g, box(0.95, 0.95, 0.16), TIMBER, k * fw * 0.3, y + 1.45, fd / 2 + 0.03); lamp(g, box(0.75, 0.75, 0.2), '#ffffff', k * fw * 0.3, y + 1.45, fd / 2 + 0.03);
       part(g, box(0.06, 0.75, 0.24), TIMBER, k * fw * 0.3, y + 1.45, fd / 2 + 0.03);
     }
     y += h;
   }
   part(g, arch(1.15, 2.1, 0.2), '#7a4630', 0, 0, d / 2 + 0.03); cross(g, '#f3e6c8', 0, 1.1, d / 2 + 0.14, 0.4);
+  part(g, box(0.34, 0.08, 0.34), TIMBER, 0.95, 2.32, d / 2 + 0.24); lamp(g, box(0.22, 0.3, 0.22), '#ffffff', 0.95, 2.13, d / 2 + 0.24); // a lantern by the door
+  { const c = Math.cos(ry), s = Math.sin(ry), lz = d / 2 + 0.7; field.lanterns.push(new THREE.Vector3(x + 0.95 * c + lz * s, 2.1, z - 0.95 * s + lz * c)); }
   const rh = 3.1; part(g, prism(fw + 0.9, fd + 1.3, rh), roof, 0, y - 0.05); solid(roofHull(fw + 0.9, fd + 1.3, rh), 0, y - 0.05, 0, { hard: false });
   part(g, box(0.75, 2.2, 0.75), STONE_DARK, fw * 0.28, y + 2.4, -0.9);
+  if (rnd() < 0.4) field.chimneys.push({ x: x + fw * 0.28 * Math.cos(ry) - 0.9 * Math.sin(ry), y: y + 3.6, z: z - fw * 0.28 * Math.sin(ry) - 0.9 * Math.cos(ry) });
+  if (!shop) for (const k of [-1, 1]) { // window boxes
+    const by = floors > 1 ? 3.45 : 0.9, bz = fd / 2 + 0.22; part(g, box(1, 0.2, 0.28), WOOD, k * fw * 0.3, by, bz);
+    for (let i = 0; i < 4; i++) part(g, blob(0.12, 0), pick(['#e8486a', '#ffd84a', '#ffffff', '#5aa347']), k * fw * 0.3 - 0.36 + i * 0.24, by + 0.17, bz);
+  }
   if (sign) { part(g, box(0.1, 0.1, 1.3), TIMBER, 1.1, 2.75, d / 2 + 0.6); part(g, box(0.1, 0.8, 0.9), sign, 1.1, 2.2, d / 2 + 0.8); part(g, blob(0.22), GOLD, 1.1, 2.2, d / 2 + 0.8); }
   if (shop) shopFront(g, w, d, shop);
   done();
@@ -225,7 +234,7 @@ function countryside() {
   const hills = far.done(); hills.children[0].castShadow = false;
   const sky = new THREE.Group();
   for (let i = 0; i < 18; i++) { const a = rand(0, 7), d = rand(80, 260), y = rand(70, 105); for (let j = 0; j < 4; j++) glow(sky, blob(rand(4, 8)), j % 2 ? '#ffffff' : '#f1f8fb', Math.cos(a) * d + j * 6, y + rand(-1, 1), Math.sin(a) * d + rand(-3, 3)).scale.y = 0.55; }
-  scene.add(model(bake(sky)));
+  field.clouds = model(bake(sky)).children[0]; field.clouds.material = field.clouds.material.clone(); scene.add(field.clouds);
 
   flat(new THREE.CircleGeometry(400, 48), '#7cc04f', 0, 0, 0);
   const road = (x, z, w, d, color = '#c9a873', y = 0.04) => { flat(new THREE.PlaneGeometry(w, d), color, x, y, z); claim(x, z, w, d, 0, 'road'); };
@@ -375,13 +384,28 @@ function wheat(x, z, w, d) {
   for (let i = -w / 2 + 0.6; i < w / 2; i += 0.9) for (let j = -d / 2 + 0.6; j < d / 2; j += 0.75) part(g, new THREE.ConeGeometry(0.2, 1, 4, 1, true), pick(['#e3bb4a', '#d6ab3c', '#eecb62']), i + rand(-0.15, 0.15), 0.5, j + rand(-0.15, 0.15), rand(-0.12, 0.12), 0, rand(-0.12, 0.12)); done();
 }
 
+function bunting(x1, z1, x2, z2, y) {
+  const { g, done } = site(0, 0), n = 14, a = Math.atan2(x2 - x1, z2 - z1), flag = new THREE.ConeGeometry(0.24, 0.5, 3);
+  for (let i = 0; i <= n; i++) { const u = i / n; part(g, flag, GLASS[i % 5], x1 + (x2 - x1) * u, y - Math.sin(u * PI) * 1.1, z1 + (z2 - z1) * u, PI, a).scale.z = 0.15; }
+  done();
+}
+function rooftops() { // ways up, and ways across
+  haystackRamp(-14.4, 83.5, -PI / 2); haystackRamp(31, 50.4, 0); haystackRamp(91, 104, 0);
+  const { g, solid, done } = site(0, 0);
+  part(g, box(1.8, 0.2, 1.4), WOOD, -9, 6.6, 78.2); solid(cuboid(0.9, 0.1, 0.7), -9, 6.6, 78.2, { hard: false }); // a ledge between two shops
+  part(g, box(18, 0.16, 1.3), WOOD, 0, 8, 74); solid(cuboid(9, 0.08, 0.65), 0, 8, 74, { hard: false }); // a plank over Gate Street
+  for (let i = 0; i < 9; i++) part(g, box(0.1, 0.05, 1.5), TIMBER, -8 + i * 2, 8.1, 74); done();
+}
+
 const ROWS = [-30, -45, -80, -95];
 function districts() {
   // Gate Street: the shops
   Object.keys(SHOPS).forEach((shop, i) => house(i % 2 ? 9 : -9, 55 + Math.floor(i / 2) * 9.5, i % 2 ? -PI / 2 : PI / 2, { shop, floors: i % 3 ? 2 : 1, w: 7 }));
   house(-19, 98, PI / 2, { w: 12, d: 8, floors: 3, sign: '#8e2f3a', roof: '#a34d39' }); // the inn
-  for (const [x, z, r] of [[21, 32, 0], [31, 32, 0], [21, 45, PI], [31, 45, PI], [-22, 31, 0], [-33, 31, 0]]) house(x, z, r);
+  for (const [x, z, r] of [[21, 32, 0], [31, 32, 0], [21, 45, PI], [31, 45, PI], [-22, 31, 0], [-33, 31, 0]]) house(x, z, r, x === 31 && r ? { floors: 1 } : {});
   for (const x of [94, 106]) { house(x, -8, 0); house(x, 8, PI); }
+  rooftops(); for (const z of [59.5, 69, 79, 89]) bunting(-6.2, z, 6.2, z, 5.6);
+  for (let i = 0; i < 8; i++) { const a = i * PI / 4 + PI / 8; bunting(0, 0, Math.sin(a) * 13, Math.cos(a) * 13, 4.9); }
   // Goldcrop: the rich
   const looks = [['#e8dfca', '#46617d', '#8e2f3a'], ['#c9705a', '#4c5a52', '#3f6fb0'], ['#b9cbd1', '#7c2f3c', '#dfa833'], ['#ecd9a0', '#46617d', '#4a2f63'], ['#d9a58f', '#3f5a4a', '#8e2f3a']];
   ROWS.forEach((z, i) => [[56, PI / 2], [84, -PI / 2]].forEach(([x, r], j) => { const [wall, roof, cloth] = looks[(i * 2 + j) % 5]; mansion(x, z, r, { wall, roof, cloth }); }));
@@ -401,11 +425,13 @@ function districts() {
   // The Fairground
   tent(24, 77, 3, '#c8433b', '#f6eed8'); tent(52, 77, 3, '#3f6fb0', '#f6eed8'); tent(24, 100, 3, '#dfa833', '#48b06a'); tent(52, 100, 3, '#9a58d0', '#f6eed8'); tent(38, 103, 2.4, '#d24f86', '#ffd84a'); maypole(38, 88);
   // Southfields: the farms
-  hall(-88, 62, 0, { w: 16, d: 9, h: 4, wall: WOOD, roof: STRAW, door: 3.4, rh: 5.5 }); wheat(-92, 92, 34, 28); pond(-34, 92, 8);
+  hall(-88, 62, 0, { w: 16, d: 9, h: 4, wall: WOOD, roof: STRAW, door: 3.4, rh: 5.5 }); wheat(WHEAT.x, WHEAT.z, WHEAT.w, WHEAT.d); pond(-34, 92, 8);
   for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) tree(-66 + j * 6, 78 + i * 8, true, true);
 }
 
+const STACKS = [[17, 12], [-18, 10], [-14.5, 53], [15, 70], [15, 88], [63, -24], [92, -46], [62, -104], [90, 25], [91, 74], [111, 57], [-70, -24], [-88, -34], [-74, -66], [24, -73], [-18, -74], [-27, 38], [43, 30], [38, 54], [-74, 58], [-106, 70], [56, 88], [28, -31], [-28, -32]];
 function fillDistricts(f, pyramid) {
+  for (const [x, z] of STACKS) f.spawn('stack', x, z); // somewhere to hide
   const row = (kind, x, z, n, dx, dz = 0, ry = 0) => { for (let i = 0; i < n; i++) f.spawn(kind, x + i * dx, z + i * dz, { ry }); };
   for (let i = 0; i < 4; i++) for (const s of [-1, 1]) { f.spawn('basket', s * 5.2, 51.5 + i * 9.5); f.spawn(i % 2 ? 'sack' : 'crate', s * 5.2, 52.5 + i * 9.5); }
   for (const z of ROWS) for (const [x, r] of [[63, PI / 2], [77, -PI / 2]]) for (const s of [-1, 1]) f.spawn('topiary', x, z + s * 2.6, { ry: r });

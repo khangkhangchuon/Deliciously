@@ -1,4 +1,5 @@
 let ac;
+const _ = null, NOTES = [0, _, 3, 5, 7, _, 5, 3, 2, _, 0, 2, 3, _, 0, _, -2, _, 2, 3, 5, _, 3, 2, 0, _, 0, _, 7, _, 7, _, 10, _, 9, 7, 5, _, 7, 9, 7, 5, 3, _, 5, _, 3, 2, 5, _, 3, 2, 0, _, -2, _, 0, _, 0, _, 0, _, _, _], BASS = [0, 0, -2, 0, 5, 3, -2, 0];
 export function wakeSound() {
   ac ??= new AudioContext();
   if (ac.state === 'suspended') ac.resume();
@@ -29,7 +30,27 @@ export const sound = {
   crack() { if (ac) { noise(1400 + Math.random() * 900, 0.16, 0.6); tone('triangle', 260, 70, 0.12, 0.3); } },
   splat() { if (ac) { noise(480, 0.2, 0.7); tone('sine', 220, 50, 0.15, 0.4); } },
   clang() { if (ac) { tone('square', 620, 600, 0.5, 0.06); tone('sine', 1370, 1340, 0.7, 0.12); } },
+  alarm() { if (ac) for (const d of [0, 160, 320]) setTimeout(() => tone('sawtooth', 330, 660, 0.16, 0.16), d); },
+  exorcise() { if (ac) { noise(4000, 1.6, 0.3); for (const [f, d] of [[523, 0], [494, 180], [440, 360], [330, 540], [165, 760]]) setTimeout(() => tone('triangle', f, f * 0.98, 0.8, 0.25), d); } },
+  kick() { if (ac) { tone('sine', 220, 60, 0.12, 0.5); noise(700, 0.08, 0.4); } },
+  rustle() { if (ac) { noise(3500, 0.3, 0.3); noise(1900, 0.2, 0.2); } },
+  gulp() { if (ac) { tone('sine', 300, 120, 0.12, 0.4); setTimeout(() => tone('sine', 260, 90, 0.14, 0.4), 130); } },
+  fire() { if (ac) { noise(600, 0.6, 0.6); noise(1500, 0.4, 0.4); } },
+  gas() { if (ac) tone('sawtooth', 120, 55, 0.6, 0.25); },
+  cluck() { if (ac) for (const d of [0, 90, 210]) setTimeout(() => tone('square', 900, 520, 0.05, 0.05), d); },
+  honk() { if (ac) tone('sawtooth', 420, 330, 0.2, 0.1); },
+  oink() { if (ac) for (const d of [0, 140]) setTimeout(() => tone('sawtooth', 150, 90, 0.1, 0.14), d); },
+  baa() { if (ac) tone('sawtooth', 340, 270, 0.4, 0.06); },
+  flap() { if (ac) for (let i = 0; i < 5; i++) setTimeout(() => noise(1200, 0.05, 0.14), i * 65); },
+  mute: false, i: -1, due: 0,
+  music(hunted) { // a little lute tune that hurries when he's after you
+    if (!ac || ac.state !== 'running' || this.mute || ac.currentTime < this.due) return;
+    this.due = ac.currentTime + (hunted ? 0.15 : 0.27); const i = this.i = (this.i + 1) % NOTES.length, n = NOTES[i], hz = s => 146.8 * 2 ** (s / 12);
+    if (n !== null) { tone('triangle', hz(n + 12), hz(n + 12) * 0.997, 0.5, 0.055); tone('sine', hz(n + 24), hz(n + 24), 0.18, 0.018); }
+    if (i % 8 === 0) tone('triangle', hz(BASS[i / 8]), hz(BASS[i / 8]), 1.3, 0.09); if (hunted && i % 2 === 0) noise(180, 0.07, 0.35);
+  },
   bite() { if (ac) { noise(1800, 0.07, 0.5); tone('triangle', 420, 200, 0.08, 0.3); } },
+  cock() { if (ac) for (const [f, t, d, l] of [[520, 700, 0, 0.12], [700, 760, 150, 0.12], [780, 1050, 300, 0.2], [1050, 560, 520, 0.6]]) setTimeout(() => tone('sawtooth', f, t, l, 0.07), d); },
   whisper() { if (ac) { noise(3200, 0.5, 0.12); setTimeout(() => noise(2500, 0.4, 0.12), 180); } },
   mumble(k) { if (ac) for (let i = 0; i < 4; i++) setTimeout(() => tone('triangle', (170 + Math.random() * 90) * k, 150 * k, 0.09, 0.09), i * 95); },
   corrupt() { if (ac) for (const [f, d] of [[110, 0], [139, 90], [165, 180], [220, 270], [277, 360]]) setTimeout(() => tone('sawtooth', f, f * 1.01, 0.8, 0.07), d); },
