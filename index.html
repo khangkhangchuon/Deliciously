@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐏</text></svg>">
+<title>Deliciously</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#9fd4ee;font-family:"Trebuchet MS",sans-serif;color:#fff}
+canvas{display:block}
+#start{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding-bottom:7vh;box-sizing:border-box;cursor:pointer;text-align:center;text-shadow:0 2px 0 #0007,0 0 14px #0008}
+#start.hidden{display:none}
+h1{font:900 clamp(48px,9vw,112px)/1 Georgia,serif;margin:0 0 14px}
+#go{font-size:24px;font-weight:bold;margin:0 0 16px}
+#keys{font-size:16px;line-height:1.7;margin:0}
+b{color:#ffe08a}
+#count{position:fixed;top:16px;left:20px;font-size:20px;font-weight:bold;text-shadow:0 2px 0 #0007,0 0 8px #0006}
+#place{position:fixed;top:9vh;left:0;right:0;text-align:center;font:900 46px Georgia,serif;opacity:0;pointer-events:none;text-shadow:0 2px 0 #0007,0 0 14px #0008}
+</style>
+</head>
+<body>
+<div id="count"></div>
+<div id="place"></div>
+<div id="start">
+  <h1>Deliciously</h1>
+  <p id="go">Click to play</p>
+  <p id="keys"><b>WASD</b> trot · <b>Shift</b> gallop · <b>Space</b> jump · <b>Mouse</b> look · <b>Scroll</b> zoom<br>
+  <b>Click</b> or <b>E</b> headbutt · <b>Q</b> flop · <b>B</b> bleat · <b>R</b> reset the village · <b>Esc</b> pause</p>
+</div>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

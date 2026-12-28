@@ -1,0 +1,114 @@
+import * as THREE from 'three';
+import RAPIER from '@dimforge/rapier3d-compat';
+import { TUNE } from './tune.js';
+import { Field } from './world.js';
+import { Ram } from './ram.js';
+import { START, placeName, taken } from './village.js';
+import { wakeSound, sound } from './sound.js';
+
+await RAPIER.init();
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#9fd4ee');
+scene.fog = new THREE.Fog('#b9e0ee', 130, 420);
+scene.add(new THREE.HemisphereLight('#dff2ff', '#87a860', 1.7));
+const sun = new THREE.DirectionalLight('#fff0cf', 2.6);
+sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.normalBias = 0.04;
+Object.assign(sun.shadow.camera, { left: -38, right: 38, top: 38, bottom: -38, near: 1, far: 150 });
+scene.add(sun, sun.target);
+const camera = new THREE.PerspectiveCamera(62, 1, 0.2, 650);
+function resize() {
+  renderer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize); resize();
+
+const field = new Field(scene), ram = new Ram(scene, field);
+
+// ---- Input ----
+const canvas = renderer.domElement, start = document.getElementById('start'), count = document.getElementById('count');
+const keys = new Set(), look = { yaw: 0, pitch: 0.3, dist: TUNE.cameraDistance };
+let playing = false;
+function play() {
+  wakeSound(); if (!playing) sound.bell(); playing = true; start.classList.add('hidden');
+  look.yaw = ram.yaw + Math.PI;
+  // If the browser refuses to capture the mouse, dragging still works.
+  try { canvas.requestPointerLock()?.catch?.(() => {}); } catch { /* same */ }
+}
+function pause() { playing = false; keys.clear(); start.classList.remove('hidden'); }
+start.addEventListener('click', play);
+document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement) pause(); });
+addEventListener('mousemove', e => {
+  if (!playing || (!document.pointerLockElement && !e.buttons)) return;
+  look.yaw -= e.movementX * TUNE.mouse;
+  look.pitch = THREE.MathUtils.clamp(look.pitch + e.movementY * TUNE.mouse, -0.15, 1.3);
+});
+canvas.addEventListener('mousedown', e => { if (playing && e.button === 0) ram.butt(); });
+addEventListener('wheel', e => { look.dist = THREE.MathUtils.clamp(look.dist + e.deltaY * 0.005, 3, 12); }, { passive: true });
+addEventListener('keydown', e => {
+  if (!playing || e.metaKey || e.ctrlKey) return;
+  if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
+  keys.add(e.code);
+  if (e.repeat) return;
+  if (e.code === 'Escape') pause();
+  if (e.code === 'Space') ram.jump();
+  if (e.code === 'KeyE') ram.butt();
+  if (e.code === 'KeyQ') ram.toggleFlop();
+  if (e.code === 'KeyB') ram.bleat();
+  if (e.code === 'KeyR') { field.reset(); ram.reset(); look.yaw = ram.yaw + Math.PI; }
+});
+addEventListener('keyup', e => keys.delete(e.code));
+addEventListener('blur', () => keys.clear());
+const held = (...codes) => codes.some(c => keys.has(c)) ? 1 : 0;
+function wish() { // which way the player is asking to go, relative to the camera
+  const x = held('KeyD', 'ArrowRight') - held('KeyA', 'ArrowLeft'), z = held('KeyW', 'ArrowUp') - held('KeyS', 'ArrowDown');
+  if (!x && !z) return null;
+  const s = Math.sin(look.yaw), c = Math.cos(look.yaw);
+  return new THREE.Vector3(x * c - z * s, 0, -x * s - z * c).normalize();
+}
+
+// ---- Loop: fixed physics ticks, smooth drawing in between ----
+const TICK = 1 / 60, aim = new THREE.Vector3(START.x, 1, START.z), dir = new THREE.Vector3();
+let spare = 0, last = performance.now(), camDist = look.dist;
+function tick() {
+  if (ram.freeze > 0) { ram.freeze -= TICK; return; } // brief pause on impact, for weight
+  ram.step(TICK, playing ? wish() : null, held('ShiftLeft', 'ShiftRight') === 1);
+  field.step(TICK); ram.sync();
+}
+function moveCamera(dt, time) {
+  if (!playing) look.yaw += dt * 0.12;
+  aim.lerp(dir.copy(ram.m.root.position).add({ x: 0, y: 0.75, z: 0 }), 1 - Math.exp(-14 * dt));
+  dir.set(Math.sin(look.yaw) * Math.cos(look.pitch), Math.sin(look.pitch), Math.cos(look.yaw) * Math.cos(look.pitch));
+  // Pull in rather than clip through walls.
+  const hit = field.world.castRay(new RAPIER.Ray(aim, dir), look.dist, true, RAPIER.QueryFilterFlags.ONLY_FIXED, undefined, undefined, ram.body, c => !field.things.has(c.parent()?.handle));
+  const want = hit ? Math.max(1.2, hit.timeOfImpact - 0.3) : look.dist;
+  camDist = want < camDist ? want : camDist + (want - camDist) * (1 - Math.exp(-5 * dt));
+  camera.position.copy(aim).addScaledVector(dir, camDist);
+  camera.position.y = Math.max(0.25, camera.position.y);
+  camera.lookAt(aim);
+  ram.shake = Math.max(0, ram.shake - dt * 1.6);
+  const s = ram.shake * ram.shake * 0.35;
+  camera.position.x += Math.sin(time * 71) * s; camera.position.y += Math.sin(time * 83) * s;
+  const v = ram.body.linvel(), fov = 62 + Math.max(0, Math.hypot(v.x, v.z) - TUNE.trot) * 1.6;
+  camera.fov += (fov - camera.fov) * (1 - Math.exp(-5 * dt)); camera.updateProjectionMatrix();
+}
+const sign = document.getElementById('place');
+let shown = '', place = '';
+function frame(now) {
+  const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now;
+  for (spare += dt; spare >= TICK; spare -= TICK) tick();
+  const alpha = ram.freeze > 0 ? 1 : spare / TICK;
+  ram.draw(dt, alpha, now / 1000); field.draw(dt, alpha, now / 1000); moveCamera(dt, now / 1000);
+  sun.target.position.copy(ram.m.root.position); sun.position.copy(sun.target.position).add({ x: 33, y: 57, z: 24 });
+  const text = `Smashed ${field.smashed} / ${field.total}`;
+  if (text !== shown) count.textContent = shown = text;
+  const here = placeName(ram.pos.x, ram.pos.z);
+  if (playing && here && here !== place) { sign.textContent = place = here; sign.getAnimations().forEach(a => a.cancel()); sign.animate([{ opacity: 0 }, { opacity: 1, offset: 0.15 }, { opacity: 1, offset: 0.75 }, { opacity: 0 }], 3500); }
+  field.fadeTrees(dt, camera.position, ram.m.root.position);
+  renderer.render(scene, camera);
+}
+renderer.setAnimationLoop(frame);
+if (import.meta.env.DEV) window.game = { ram, field, look, keys, tick, play, camera, renderer, taken }; // for poking at in the console
