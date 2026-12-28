@@ -256,7 +256,7 @@ function plants() {
 }
 
 // ---- Shops ----
-function icon(g, kind, x, y, z) { // the picture on a hanging sign, for people who can't read
+export function icon(g, kind, x, y, z) { // the picture on a hanging sign, for people who can't read
   const p = (geo, c, dy = 0, dz = 0, rx = 0, sy = 1) => { part(g, geo, c, x, y + dy, z + dz, rx).scale.y = sy; };
   if (kind === 'bread') { p(blob(0.3), '#c98a3f', 0, 0, 0, 0.65); p(box(0.62, 0.05, 0.08), '#f0cf94', 0.05); }
   if (kind === 'boot') { p(box(0.2, 0.5, 0.2), '#5b3a22', 0.05, -0.1); p(box(0.2, 0.18, 0.48), '#5b3a22', -0.18, 0.06); }

@@ -4,6 +4,7 @@ import { TUNE } from './tune.js';
 import { sound } from './sound.js';
 import { part, glow, box, cyl, blob, arch, cross, bake, model, leaves } from './build.js';
 import { buildVillage, fillVillage } from './village.js';
+import { LOOT } from './loot.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = a => a[Math.floor(Math.random() * a.length)];
@@ -17,6 +18,7 @@ const { cuboid, cylinder, ball } = RAPIER.ColliderDesc;
 
 // mass: movable. fixed: rooted to the spot. toughness: how sudden a stop breaks it. pieces: how many bits it leaves.
 const KINDS = {
+  ...LOOT,
   barrel: {
     mass: 15, toughness: 7, sound: 'crack', colors: [WOOD, WOOD_DARK, IRON], pieces: 9, shape: () => cylinder(0.5, 0.4), lift: 0.5,
     build(g) {
@@ -149,7 +151,7 @@ const KINDS = {
 };
 
 const UNIT = box(1, 1, 1), baked = new Map();
-function kindModel(kind) {
+export function kindModel(kind) {
   if (!baked.has(kind)) { const g = new THREE.Group(); KINDS[kind].build(g); baked.set(kind, bake(g)); }
   return model(baked.get(kind));
 }
@@ -217,13 +219,14 @@ export class Field {
     t.gone = true;
   }
 
-  ring(t) { t.swing = 1; sound.bell(); }
+  ring(t) { t.swing = 1; sound.bell(); this.onRing?.(t.pos); }
+  kind(name) { return KINDS[name]; }
 
   smash(t, push) {
     if (t.gone || !t.k.pieces) return;
     const p = t.body.translation(), r = t.body.rotation(), q = new THREE.Quaternion(r.x, r.y, r.z, r.w);
     const w = t.k.spread ?? 0.3, h = t.k.tall ?? 0.35;
-    this.remove(t); this.smashed++; sound[t.k.sound]();
+    this.remove(t); this.smashed++; sound[t.k.sound](); this.onSmash?.(p);
     for (let i = 0; i < t.k.pieces; i++) {
       const size = t.k.round ? [0.2, 0.14, 0.2] : t.k.chunky ? [rand(0.15, 0.35), rand(0.12, 0.3), 0.16] : [rand(0.08, 0.16), rand(0.07, 0.12), rand(0.35, 0.75)];
       const mesh = new THREE.Group(); part(mesh, UNIT, pick(t.k.colors)).scale.set(...size);

@@ -29,6 +29,10 @@ export const sound = {
   crack() { if (ac) { noise(1400 + Math.random() * 900, 0.16, 0.6); tone('triangle', 260, 70, 0.12, 0.3); } },
   splat() { if (ac) { noise(480, 0.2, 0.7); tone('sine', 220, 50, 0.15, 0.4); } },
   clang() { if (ac) { tone('square', 620, 600, 0.5, 0.06); tone('sine', 1370, 1340, 0.7, 0.12); } },
+  bite() { if (ac) { noise(1800, 0.07, 0.5); tone('triangle', 420, 200, 0.08, 0.3); } },
+  whisper() { if (ac) { noise(3200, 0.5, 0.12); setTimeout(() => noise(2500, 0.4, 0.12), 180); } },
+  mumble(k) { if (ac) for (let i = 0; i < 4; i++) setTimeout(() => tone('triangle', (170 + Math.random() * 90) * k, 150 * k, 0.09, 0.09), i * 95); },
+  corrupt() { if (ac) for (const [f, d] of [[110, 0], [139, 90], [165, 180], [220, 270], [277, 360]]) setTimeout(() => tone('sawtooth', f, f * 1.01, 0.8, 0.07), d); },
   clay() { if (ac) { noise(2600, 0.14, 0.6); tone('triangle', 900, 380, 0.1, 0.25); } },
   stone() { if (ac) { noise(900, 0.2, 0.7); tone('sine', 120, 50, 0.2, 0.4); } },
   bell() { // a church bell is a stack of slightly sour partials

@@ -222,7 +222,8 @@ export class Ram {
     torso.rotation.z = Math.sin(ph) * 0.07 * go * (1 - run); // a little swagger at a trot
     tail.rotation.y = Math.sin(time * (this.bleatT > 0 ? 34 : 9)) * 0.55;
     const butting = this.buttT > 0, bleating = this.bleatT > 0;
-    ang(neck, 'x', butting ? 0.85 : bleating ? -0.35 : run * 0.4 + Math.sin(ph * 2) * 0.05 * go);
+    this.nod = Math.max(0, (this.nod ?? 0) - dt);
+    ang(neck, 'x', butting ? 0.85 : this.nod > 0 ? 0.15 + Math.sin(time * 16) * 0.2 : bleating ? -0.35 : run * 0.4 + Math.sin(ph * 2) * 0.05 * go);
     ang(head, 'x', butting ? 0.65 : bleating ? -0.3 + Math.sin(time * 60) * 0.05 : -run * 0.25);
     ang(head, 'y', go < 0.2 && !butting ? Math.sin(time * 0.7) * Math.sin(time * 0.31) * 0.6 : 0);
     ang(head, 'z', this.flop ? Math.sin(time * 9) * 0.4 : 0);
