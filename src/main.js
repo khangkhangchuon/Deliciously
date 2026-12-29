@@ -5,7 +5,7 @@ import { Field } from './world.js';
 import { Ram } from './ram.js';
 import { START, placeName, taken } from './village.js';
 import { People } from './people.js';
-import { Hud, clockText, best, saveBest } from './hud.js';
+import { Hud, clockText, best } from './hud.js';
 import { Sky } from './day.js';
 import { Book } from './book.js';
 import { Entrance, portraits } from './entrance.js';
@@ -13,6 +13,7 @@ import { Butcher, Wolf, Archer, Knight, Hound } from './killers.js';
 import { Lesson, learnt } from './lesson.js';
 import { Story, told } from './story.js';
 import { Tips } from './tips.js';
+import { Lab } from './playtest/lab.js'; // the playtest branch only
 import { wakeSound, sound } from './sound.js';
 
 await RAPIER.init();
@@ -48,7 +49,7 @@ function restart() {
   document.querySelector('h1').textContent = 'Deliciously'; $('go').textContent = $('tip').textContent = '';
 }
 function win() {
-  const old = best(), t = people.clock; if (!old || t < old) saveBest(t);
+  const old = best(), t = people.clock; /* playtest runs never touch the best time */
   document.querySelector('h1').textContent = 'The village is thine';
   document.getElementById('go').textContent = `${clockText(t)}${!old || t < old ? ', thy best yet' : ` (best ${clockText(old)})`}`;
   sound.bell(); pause(); document.exitPointerLock?.();
@@ -73,7 +74,7 @@ function pause() { playing = false; if (entrance.on?.how !== 'gloat') entrance.s
 $('play').addEventListener('click', () => { if (people.clock === 0 || people.won || people.lost) look.yaw = START.yaw + Math.PI; play(); }); $('learn').addEventListener('click', learn); $('keysBtn').addEventListener('click', () => keyPage(true)); $('keypage').addEventListener('click', () => keyPage(false));
 function keyPage(on = $('keypage').style.display === 'none') { $('keypage').style.display = on ? '' : 'none'; sound.page(); }
 titles(); if (!told()) story.begin();
-document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement) pause(); });
+document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && !lab.open) pause(); });
 addEventListener('mousemove', e => {
   if (!playing || book.open || entrance.on || (!document.pointerLockElement && !e.buttons)) return;
   look.yaw -= e.movementX * TUNE.mouse;
@@ -155,18 +156,20 @@ const sign = document.getElementById('place');
 let place = '';
 function frame(now) {
   const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now; entrance.before(camera); const still = !!entrance.on && entrance.on.how !== 'gloat';
-  for (spare += dt * (book.open || still ? 0 : people.gossip.menu ? 0.12 : 1); spare >= TICK; spare -= TICK) tick();
+  for (spare += dt * lab.rate * (book.open || still || lab.open ? 0 : people.gossip.menu ? 0.12 : 1); spare >= TICK; spare -= TICK) tick();
   const alpha = ram.freeze > 0 ? 1 : spare / TICK;
   ram.draw(dt, alpha, now / 1000); field.draw(dt, alpha, now / 1000); people.draw(still ? 0 : dt, playing ? alpha : 1, now / 1000); moveCamera(dt, now / 1000);
-  if (playing && !book.open) entrance.watch(dt);
+  if (playing && !book.open && !lab.open && !lab.on.quietly) entrance.watch(dt);
   if (playing) sound.music(people.hunted());
   const here = placeName(ram.pos.x, ram.pos.z);
   if (playing && here && here !== place) { sign.textContent = place = here; sign.getAnimations().forEach(a => a.cancel()); sign.animate([{ opacity: 0 }, { opacity: 1, offset: 0.15 }, { opacity: 1, offset: 0.75 }, { opacity: 0 }], 3500); }
   camera.updateMatrixWorld(); sky.draw(people.clock, ram.m.root.position, camera.position); entrance.draw(dt, camera); camera.updateMatrixWorld(); hud.draw(still ? 0 : dt, people, camera, look, field);
   lesson?.draw(now / 1000, dt); tips.draw(still ? 0 : dt, people, playing && !book.open && !still && !people.lesson && !people.foes.some(f => f.chasing()));
   if (lesson && playing) { skipT = keys.has('Enter') ? skipT + dt : 0; $('skipfill').style.width = `${Math.min(1, skipT / 0.9) * 100}%`; if (skipT > 0.9) { skipT = 0; restart(); } }
+  lab.draw();
   field.fadeTrees(dt, camera.position, ram.m.root.position);
   renderer.render(scene, camera);
 }
+const lab = new Lab({ people, entrance, tick, restart, learn, play, playing: () => playing, lesson: () => lesson, busy: () => story.open || $('keypage').style.display !== 'none' || book.open });
 renderer.setAnimationLoop(frame);
-if (import.meta.env.DEV) window.game = { ram, field, look, keys, tick, play, camera, renderer, taken, people, hud, book, frame, entrance, story, learn, get lesson() { return lesson; } }; // for poking at in the console
+if (import.meta.env.DEV) window.game = { ram, field, look, keys, tick, play, camera, renderer, taken, people, hud, book, frame, lab, entrance, story, learn, get lesson() { return lesson; } }; // for poking at in the console

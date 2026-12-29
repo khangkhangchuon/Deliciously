@@ -1,4 +1,8 @@
-# Deliciously
+# Deliciously, the playtest version
+
+**This is the `playtest` branch:** the real game plus a tester's panel. Press **P** to open it and **N** to write a note. It runs at http://localhost:5174, next to the real game. Everything extra is in `src/playtest/`, plus a few lines in `src/main.js`.
+
+New features go into `main` first and are merged into this branch, never the other way round.
 
 You are the devil. You are also a ram. A low-poly third-person sandbox.
 
