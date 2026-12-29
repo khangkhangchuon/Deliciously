@@ -11,6 +11,7 @@ const el = (tag, text, cls) => { const e = document.createElement(tag); if (text
 export class Book {
   constructor(people, hud) { this.P = people; this.hud = hud; this.open = false; }
   toggle(on = !this.open) { this.open = on; $('book').style.display = on ? '' : 'none'; if (on) this.fill(); }
+  pick(n) { const k = Object.keys(INTROS)[n - 1]; return this.hud.known.has(k) && this.P.foes.find(f => f.key === k); } // somebody in town, to be introduced again
   ground() { // the parts that never move, drawn once
     const c = this.base = document.createElement('canvas'), r = 2; c.width = c.height = SIZE * r; const g = c.getContext('2d'); g.scale(r, r);
     g.fillStyle = '#d8c79a'; g.fillRect(0, 0, SIZE, SIZE); g.fillStyle = '#c4cf94'; g.fillRect(at(-TOWN), at(-TOWN), TOWN * 2 * K, TOWN * 2 * K);
@@ -36,6 +37,6 @@ export class Book {
     const mouth = P.held && `${P.held.owner && !P.held.owner.mine ? `${P.held.owner.name}'s ` : ''}${lootName(P.held.kind)}`, S = P.gossip.secrets;
     $('slots').replaceChildren(slot('On thy collar', I ? I.name : 'Nothing', I ? `${I.what} ${I.catch}` : 'Look for the blue marks on the map.'), slot('In thy mouth', mouth || 'Nothing', mouth ? 'F leave it · X eat or wear it · V fling it' : 'Take something with F.'), slot(`Secrets ${S.length}/${GOSSIP.carry}`, S.length ? '' : 'None', S.length ? S.map(s => `${s.about.name} ${s.lines[0]}`).join('. ') : 'Hold C near two people chatting.'));
     const here = new Set(P.foes.map(f => f.key));
-    $('beasts').replaceChildren(...Object.entries(INTROS).map(([k, i]) => { const known = this.hud.known.has(k), d = el('div', '', known ? here.has(k) ? 'here' : '' : 'unknown'); d.append(el('strong', known ? i.name : '???'), el('em', known ? i.rank : 'Not met yet'), el('span', known ? i.stop : '')); return d; }));
+    $('beasts').replaceChildren(...Object.entries(INTROS).map(([k, i], n) => { const known = this.hud.known.has(k), d = el('div', '', known ? here.has(k) ? 'here' : '' : 'unknown'); d.append(el('strong', known ? `${here.has(k) ? `${n + 1}. ` : ''}${i.name}` : '???'), el('em', known ? i.rank : 'Not met yet'), el('span', known ? i.stop : '')); return d; }));
   }
 }

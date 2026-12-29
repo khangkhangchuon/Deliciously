@@ -15,6 +15,10 @@ You are the devil. You are also a ram. A low-poly third-person sandbox.
 - `src/priest.js` - the three priests
 - `src/killers.js` - the Butcher, Wolf, Archer, Knight, Hound and Goose
 - `src/intros.js` - what the player is told about each enemy
+- `src/entrance.js` - the close-up when you first meet an enemy, and when one gets you
+- `src/story.js` - the three cards before the first game
+- `src/lesson.js` - the tutorial
+- `src/tips.js` - one-line tips, the first time something comes up
 - `src/gear.js` - the four items for the ram's collar
 - `src/book.js` - the map, inventory and enemy book (Tab)
 - `src/foe.js` - what every enemy shares

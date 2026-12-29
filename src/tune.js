@@ -118,6 +118,13 @@ export const GEAR = {
   clank: 1.35,                        // how much sooner the priests notice you with a lid on your back
   notice: 22,                         // how near you must pass for the map to say what an item is
 };
+// How everyone is introduced, the first time thou comest near them in a run.
+export const ENTRANCE = {
+  near: { father: 25, friar: 22, bishop: 28, butcher: 22, wolf: 30, archer: 44, knight: 38, hound: 15, goose: 22 }, // how near
+  first: 6.5, again: 3.8,             // seconds on their face: the first time ever, and in later runs
+  sweep: 0.65, hush: 1, rest: 1.5,    // the camera's flight, the enemies' pause afterwards, and the least time between two entrances
+  lens: 34, light: 5,
+};
 export const KILLERS = {
   butcher: { sight: 15, smell: 38, chase: 8.6, warning: 1, witness: 8 },             // smell: how far a grazing 'sheep' draws him
   wolf: { sight: 26, chase: 9.4, warning: 1.6, light: 6.5 },

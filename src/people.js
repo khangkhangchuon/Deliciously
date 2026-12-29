@@ -319,7 +319,7 @@ export class People {
   }
   reset() {
     for (const f of this.foes ?? []) f.gone(); const holy = [...PRIESTLY].sort(() => Math.random() - 0.5);
-    this.priests = ['father', 'friar', 'bishop'].map((rank, i) => new Priest(this, rank, holy[i])); this.foes = [...this.priests, new Goose(this)]; this.floor = 0; this.hue = 0; this.killer = null; this.tide = false; this.lastCrime = ''; this.suspicion = 0; this.lost = false; this.thrown = []; this.wreckT = 0;
+    this.priests = ['father', 'friar', 'bishop'].map((rank, i) => new Priest(this, rank, holy[i])); this.foes = [...this.priests, new Goose(this)]; this.floor = 0; this.hue = 0; this.killer = null; this.tide = false; this.hush = 0; this.lastCrime = ''; this.suspicion = 0; this.lost = false; this.thrown = []; this.wreckT = 0;
     for (const v of this.all) this.scene.remove(v.m.root);
     this.dropMesh(); this.held = null; this.clock = 0; this.won = false; this.ui.quiet();
     const names = [...NAMES].sort(() => Math.random() - 0.5);
@@ -381,7 +381,7 @@ export class People {
   get priest() { const p = this.ram.pos; return [...this.priests].sort((a, b) => b.hunting() - a.hunting() || flatDist(a.pos, p) - flatDist(b.pos, p))[0]; } // the one to worry about
   hunted() { return this.foes.some(f => f.hunting()); }
   raise(p, range) { for (const f of this.priests) if (flatDist(f.pos, p) < range) f.alarm(p); }
-  caught(by) { if (this.lost) return; this.lost = true; this.killer = by; sound.exorcise(); }
+  caught(by) { if (this.lost || this.lesson) return; this.lost = true; this.killer = by; sound.exorcise(); }
   dismiss(f) { f.gone(); this.foes = this.foes.filter(o => o !== f); }
   lit(p) { return this.part !== 'night' || this.field.lanterns.some(l => flatDist(l, p) < KILLERS.wolf.light) || this.priests.some(f => flatDist(f.pos, p) < 8); }
   arrive(Kind, text) { // through whichever gate is furthest from you
@@ -389,7 +389,7 @@ export class People {
   }
   // Suspicion only ever ratchets: every notch crossed is there for good, and brings somebody with it.
   suspect(n) {
-    if (this.hue > 0) return; this.suspicion = Math.min(100, this.suspicion + n);
+    if (this.hue > 0 || this.lesson) return; this.suspicion = Math.min(100, this.suspicion + n);
     for (const notch of S.notches) if (this.suspicion >= notch && this.floor < notch) {
       this.floor = notch;
       if (notch === 25 && this.part === 'night') this.ui.note('Suspicion hath a notch! Gristle the Butcher will be here at dawn.'); else if (notch === 25) this.arrive(Butcher, 'Suspicion hath a notch! Gristle the Butcher is in town. He likes his sheep QUIET.');
@@ -560,8 +560,8 @@ export class People {
 
   step(dt) {
     if (this.won || this.lost) return;
-    this.clock += dt; const part = partOf(this.clock); if (part !== this.part) { this.part = part; sound.bell(); this.gear.restock(); this.ui.note(NEWS[part]); if (part === 'dawn') { sound.cock(); this.night.rise(); if (this.floor >= 25 && !this.foes.some(f => f.key === 'butcher')) this.foes.push(new Butcher(this, ...pick(this.gates.map(g => [g.x, g.z])))); } if (part === 'night') { this.night.fall(); this.arrive(Wolf, `${NEWS.night} A wolf is about, and it fears the light.`); sound.howl(); } }
-    this.gossip.step(dt); this.life.step(dt); this.gear.step(dt); for (const f of [...this.foes]) f.step(dt); const r = this.ram;
+    if (!this.lesson) this.clock += dt; const part = partOf(this.clock); if (part !== this.part) { this.part = part; sound.bell(); this.gear.restock(); this.ui.note(NEWS[part]); if (part === 'dawn') { sound.cock(); this.night.rise(); if (this.floor >= 25 && !this.foes.some(f => f.key === 'butcher')) this.foes.push(new Butcher(this, ...pick(this.gates.map(g => [g.x, g.z])))); } if (part === 'night') { this.night.fall(); this.arrive(Wolf, `${NEWS.night} A wolf is about, and it fears the light.`); sound.howl(); } }
+    this.gossip.step(dt); this.life.step(dt); this.gear.step(dt); this.hush -= dt; for (const f of [...this.foes]) if (this.hush > 0) { f.prev.copy(f.pos); f.prevYaw = f.yaw; f.speed = 0; } else f.step(dt); const r = this.ram; // hush: a moment's grace after an entrance
     if (!this.foes.some(f => f.hunting() || (f.constructor !== Goose && flatDist(f.pos, r.pos) < S.near))) this.soothe(dt * (this.innocent() ? M.calmInnocent : this.meek() ? M.calm * 3 : M.calm));
     if (this.hue > 0) {
       this.hue -= dt; if ((this.hueT -= dt) <= 0) { this.hueT = 2.4; sound.bell(); this.raise(r.pos, 400); for (const v of this.around(r.pos, 16, v => !v.asleep()).slice(0, 2)) v.say('shout'); }

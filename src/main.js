@@ -8,6 +8,11 @@ import { People } from './people.js';
 import { Hud, clockText, best, saveBest } from './hud.js';
 import { Sky } from './day.js';
 import { Book } from './book.js';
+import { Entrance, portraits } from './entrance.js';
+import { Butcher, Wolf, Archer, Knight, Hound } from './killers.js';
+import { Lesson, learnt } from './lesson.js';
+import { Story, told } from './story.js';
+import { Tips } from './tips.js';
 import { wakeSound, sound } from './sound.js';
 
 await RAPIER.init();
@@ -30,54 +35,66 @@ function resize() {
 }
 addEventListener('resize', resize); resize();
 
-const field = new Field(scene), ram = new Ram(scene, field), hud = new Hud(), people = new People(scene, field, ram, hud), sky = new Sky(scene, field, sun, hemi), book = new Book(people, hud);
+const field = new Field(scene), ram = new Ram(scene, field), hud = new Hud(), people = new People(scene, field, ram, hud), sky = new Sky(scene, field, sun, hemi), book = new Book(people, hud), entrance = new Entrance(people, hud, sky), tips = new Tips();
+hud.faces = portraits(renderer, people, { father: 0, friar: 0, bishop: 0, goose: 0, ...Object.fromEntries(Object.entries({ butcher: Butcher, wolf: Wolf, archer: Archer, knight: Knight, hound: Hound }).map(([k, Kind]) => [k, () => new Kind(people, 0, 0)])) });
 
 // ---- Input ----
 const canvas = renderer.domElement, start = document.getElementById('start');
 const keys = new Set(), look = { yaw: 0, pitch: 0.3, dist: TUNE.cameraDistance };
-let playing = false, grazeKey = false, tabAt = 0;
+let playing = false, grazeKey = false, tabAt = 0, lesson = null, skipT = 0;
+const $ = id => document.getElementById(id), story = new Story(() => sound.page());
 function restart() {
-  field.reset(); ram.reset(); people.reset(); look.yaw = ram.yaw + Math.PI;
-  document.querySelector('h1').textContent = 'Deliciously'; document.getElementById('go').textContent = 'Click to play'; document.getElementById('tip').textContent = '';
+  lesson?.close(); lesson = null; entrance.reset(); field.reset(); ram.reset(); people.reset(); look.yaw = ram.yaw + Math.PI;
+  document.querySelector('h1').textContent = 'Deliciously'; $('go').textContent = $('tip').textContent = '';
 }
 function win() {
   const old = best(), t = people.clock; if (!old || t < old) saveBest(t);
   document.querySelector('h1').textContent = 'The village is thine';
-  document.getElementById('go').textContent = `${clockText(t)}${!old || t < old ? ', thy best yet' : ` (best ${clockText(old)})`}. Click to corrupt it anew`;
+  document.getElementById('go').textContent = `${clockText(t)}${!old || t < old ? ', thy best yet' : ` (best ${clockText(old)})`}`;
   sound.bell(); pause(); document.exitPointerLock?.();
 }
 function lose() {
   document.querySelector('h1').textContent = people.killer.priest ? 'Exorcised!' : 'Slain!';
-  document.getElementById('go').textContent = `${people.killer.name} ${people.killer.fate} after ${clockText(people.clock)}, with ${people.all.length - people.faithful().length} souls thine. Click to try again`; document.getElementById('tip').textContent = people.killer.tip;
-  pause(); document.exitPointerLock?.();
+  document.getElementById('go').textContent = `${people.killer.name} ${people.killer.fate} after ${clockText(people.clock)}, with ${people.all.length - people.faithful().length} souls thine`; document.getElementById('tip').textContent = people.killer.tip;
+  pause(); entrance.start(people.killer, 'gloat'); document.exitPointerLock?.();
+}
+function learn() { wakeSound(); restart(); lesson = new Lesson(people, look, book, () => { restart(); titles(); look.yaw = ram.yaw + Math.PI; }); play(); }
+function titles() { // the title screen, or the pause screen
+  const mid = !people.won && !people.lost && (lesson || people.clock > 0), over = people.won || people.lost, gold = !learnt() && !mid && !over; $('play').textContent = mid ? 'Continue' : over ? 'Play again' : 'Play'; $('learn').classList.toggle('gold', gold); $('play').classList.toggle('gold', !gold);
+  $('learntip').textContent = gold ? 'New here? The lesson takes about two minutes.' : ''; if (mid) $('go').textContent = lesson ? 'The lesson is paused' : 'Paused'; else if (!over) { const b = best(); $('go').textContent = b ? `Thy best time: ${clockText(b)}` : ''; }
 }
 function play() {
   if (people.won || people.lost) restart();
-  wakeSound(); if (!playing) sound.bell(); playing = true; start.classList.add('hidden');
-  look.yaw = ram.yaw + Math.PI;
+  entrance.stop(); wakeSound(); if (!playing) sound.bell(); playing = true; start.classList.add('hidden');
   // If the browser refuses to capture the mouse, dragging still works.
   try { canvas.requestPointerLock()?.catch?.(() => {}); } catch { /* same */ }
 }
-function pause() { playing = false; book.toggle(false); keys.clear(); people.gossip.menu = null; start.classList.remove('hidden'); }
-start.addEventListener('click', play);
-const record = best(); if (record) document.getElementById('go').textContent = `Click to play. Thy best time: ${clockText(record)}`;
+function pause() { playing = false; if (entrance.on?.how !== 'gloat') entrance.stop(); book.toggle(false); keys.clear(); people.gossip.menu = null; start.classList.remove('hidden'); titles(); }
+$('play').addEventListener('click', () => { if (people.clock === 0 || people.won || people.lost) look.yaw = START.yaw + Math.PI; play(); }); $('learn').addEventListener('click', learn); $('keysBtn').addEventListener('click', () => keyPage(true)); $('keypage').addEventListener('click', () => keyPage(false));
+function keyPage(on = $('keypage').style.display === 'none') { $('keypage').style.display = on ? '' : 'none'; sound.page(); }
+titles(); if (!told()) story.begin();
 document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement) pause(); });
 addEventListener('mousemove', e => {
-  if (!playing || book.open || (!document.pointerLockElement && !e.buttons)) return;
+  if (!playing || book.open || entrance.on || (!document.pointerLockElement && !e.buttons)) return;
   look.yaw -= e.movementX * TUNE.mouse;
   look.pitch = THREE.MathUtils.clamp(look.pitch + e.movementY * TUNE.mouse, -0.15, 1.3);
 });
-canvas.addEventListener('mousedown', e => { if (!playing || book.open) return; if (e.button === 0) butt(); if (e.button === 2) people.kick(look.yaw); });
+canvas.addEventListener('mousedown', e => { if (!playing || book.open) return; if (entrance.on) return entrance.skip(); if (e.button === 0) butt(); if (e.button === 2) people.kick(look.yaw); });
 addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('wheel', e => { look.dist = THREE.MathUtils.clamp(look.dist + e.deltaY * 0.005, 3, 12); }, { passive: true });
 addEventListener('keydown', e => {
+  if (story.open) { if (!e.repeat && ['Space', 'Enter', 'ArrowRight'].includes(e.code)) { e.preventDefault(); story.next(); } return; }
+  if ($('keypage').style.display !== 'none' && ['KeyK', 'Escape', 'Tab', 'Enter', 'Space'].includes(e.code)) { e.preventDefault(); return keyPage(false); }
+  if (!playing && e.code === 'Enter' && !e.repeat && document.activeElement?.tagName !== 'BUTTON') { e.preventDefault(); return ($('learn').classList.contains('gold') ? $('learn') : $('play')).click(); }
   if (!playing || e.metaKey || e.ctrlKey) return;
+  if (entrance.on && e.code !== 'Escape') { e.preventDefault(); keys.add(e.code); if (!e.repeat && (e.code === 'Space' || e.code === 'Enter')) entrance.skip(); return; }
   if (e.code === 'Tab') { e.preventDefault(); if (!e.repeat) { book.toggle(); sound.page(); tabAt = performance.now(); } return; }
   if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
   keys.add(e.code);
   if (e.repeat) return;
   if (e.code === 'Escape') { if (book.open) return book.toggle(false); pause(); }
-  if (book.open) return;
+  if (e.code === 'KeyK') { if (!book.open) book.toggle(true); return keyPage(true); }
+  if (book.open) { const f = /^Digit[1-9]$/.test(e.code) && book.pick(+e.code[5]); if (f) { book.toggle(false); entrance.start(f); } return; }
   if (e.code === 'Space') { if (ram.hidden) people.climbOut(look.yaw + Math.PI); else ram.jump(); }
   if (e.code === 'KeyC') grazeKey = !people.hide();
   if (e.code === 'KeyX') people.use();
@@ -91,7 +108,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyG') people.whisper();
   if (e.code === 'KeyQ') ram.toggleFlop();
   if (e.code === 'KeyB') people.offer();
-  if (e.code === 'KeyR') restart();
+  if (e.code === 'KeyR') { if (lesson) learn(); else restart(); }
 });
 addEventListener('keyup', e => { keys.delete(e.code); if (e.code === 'Tab' && book.open && performance.now() - tabAt > 400) book.toggle(false); }); // tap it, or hold it
 addEventListener('blur', () => keys.clear());
@@ -112,6 +129,7 @@ function tick() {
   ram.grazing = playing && grazeKey && keys.has('KeyC') && !ram.flop;
   ram.step(TICK, playing ? wish() : null, held('ShiftLeft', 'ShiftRight') === 1);
   if (playing) people.step(TICK);
+  if (playing) lesson?.tick(TICK);
   field.step(TICK); ram.sync();
   if (playing && people.won) win();
   if (playing && people.lost) lose();
@@ -136,16 +154,19 @@ function moveCamera(dt, time) {
 const sign = document.getElementById('place');
 let place = '';
 function frame(now) {
-  const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now;
-  for (spare += dt * (book.open ? 0 : people.gossip.menu ? 0.12 : 1); spare >= TICK; spare -= TICK) tick();
+  const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now; entrance.before(camera); const still = !!entrance.on && entrance.on.how !== 'gloat';
+  for (spare += dt * (book.open || still ? 0 : people.gossip.menu ? 0.12 : 1); spare >= TICK; spare -= TICK) tick();
   const alpha = ram.freeze > 0 ? 1 : spare / TICK;
-  ram.draw(dt, alpha, now / 1000); field.draw(dt, alpha, now / 1000); people.draw(dt, playing ? alpha : 1, now / 1000); moveCamera(dt, now / 1000);
+  ram.draw(dt, alpha, now / 1000); field.draw(dt, alpha, now / 1000); people.draw(still ? 0 : dt, playing ? alpha : 1, now / 1000); moveCamera(dt, now / 1000);
+  if (playing && !book.open) entrance.watch(dt);
   if (playing) sound.music(people.hunted());
   const here = placeName(ram.pos.x, ram.pos.z);
   if (playing && here && here !== place) { sign.textContent = place = here; sign.getAnimations().forEach(a => a.cancel()); sign.animate([{ opacity: 0 }, { opacity: 1, offset: 0.15 }, { opacity: 1, offset: 0.75 }, { opacity: 0 }], 3500); }
-  camera.updateMatrixWorld(); sky.draw(people.clock, ram.m.root.position, camera.position); hud.draw(dt, people, camera, look, field);
+  camera.updateMatrixWorld(); sky.draw(people.clock, ram.m.root.position, camera.position); entrance.draw(dt, camera); camera.updateMatrixWorld(); hud.draw(still ? 0 : dt, people, camera, look, field);
+  lesson?.draw(now / 1000, dt); tips.draw(still ? 0 : dt, people, playing && !book.open && !still && !people.lesson && !people.foes.some(f => f.chasing()));
+  if (lesson && playing) { skipT = keys.has('Enter') ? skipT + dt : 0; $('skipfill').style.width = `${Math.min(1, skipT / 0.9) * 100}%`; if (skipT > 0.9) { skipT = 0; restart(); } }
   field.fadeTrees(dt, camera.position, ram.m.root.position);
   renderer.render(scene, camera);
 }
 renderer.setAnimationLoop(frame);
-if (import.meta.env.DEV) window.game = { ram, field, look, keys, tick, play, camera, renderer, taken, people, hud, book, frame }; // for poking at in the console
+if (import.meta.env.DEV) window.game = { ram, field, look, keys, tick, play, camera, renderer, taken, people, hud, book, frame, entrance, story, learn, get lesson() { return lesson; } }; // for poking at in the console
