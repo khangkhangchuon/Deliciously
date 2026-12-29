@@ -11,9 +11,12 @@ You are the devil. You are also a ram. A low-poly third-person sandbox.
 - `src/people.js` - the villagers, their Faith and your crimes
 - `src/gossip.js` - secrets, ties and whispers
 - `src/day.js` - dawn, day, afternoon and night
+- `src/night.js` - beds, dreams, knocking on doors and the morning after
 - `src/priest.js` - the three priests
 - `src/killers.js` - the Butcher, Wolf, Archer, Knight, Hound and Goose
-- `src/intros.js` - the cards that introduce each enemy
+- `src/intros.js` - what the player is told about each enemy
+- `src/gear.js` - the four items for the ram's collar
+- `src/book.js` - the map, inventory and enemy book (Tab)
 - `src/foe.js` - what every enemy shares
 - `src/nav.js` - finding the way across town
 - `src/life.js` - animals and chimney smoke

@@ -69,7 +69,17 @@ export const ORDERS = {
   riot: 9,            // seconds of smashing things up
 };
 
-export const DAY = { part: 150, sleepers: 0.65, lantern: 13 }; // seconds per part of the day, share who sleep at night, how far the priest's lantern shows you
+export const DAY = { part: 150, lantern: 13 }; // seconds per part of the day, how far the priest's lantern shows you
+export const NIGHT = {
+  listen: 4.5, murmur: 2.2,           // how near a window you must stand, and for how long, to hear what they dream of
+  dream: 30,                          // Faith lost to the right dream
+  scream: 6, wakes: 22,               // Suspicion for the wrong one, and how far off it wakes people
+  open: 2.4, look: 9, again: 40,      // seconds until a knock is answered, how long they stand there, how soon it works again
+  sight: 16, seen: 4,                 // how far they see from the step, and Suspicion if they see you
+  knock: 16, blamed: 16, neighbours: 32, // Faith lost by whoever answers and whoever gets the blame, and how far away that can be
+  scandal: 1.6,                       // how much harder a secret about sweethearts hits
+  morning: 3, morningMost: 14,        // Faith everybody loses at dawn for each night-time theft (two or more), and the most
+};
 
 // Losing things. The numbers under blame are out of 100.
 export const THEFT = {
@@ -100,10 +110,18 @@ export const SUSPICION = {
   convicted: 10, evidence: 6,         // taken off when a neighbour is blamed, and when you eat what you stole
   hue: 45,                            // seconds of Hue and Cry at 100
 };
+// What hangs on the collar.
+export const GEAR = {
+  fleece: 20,                         // seconds as a lamb
+  smoke: 7, cloud: 4.6, smokeRange: 32, dazed: 4, // seconds the cloud lasts, its size, how near a hunter must be to lose you, and for how long
+  throw: 16, bellRange: 60, wakes: 25, // how far the bell flies, how far enemies hear it, how far it wakes sleepers
+  clank: 1.35,                        // how much sooner the priests notice you with a lid on your back
+  notice: 22,                         // how near you must pass for the map to say what an item is
+};
 export const KILLERS = {
   butcher: { sight: 15, smell: 38, chase: 8.6, warning: 1, witness: 8 },             // smell: how far a grazing 'sheep' draws him
   wolf: { sight: 26, chase: 9.4, warning: 1.6, light: 6.5 },
-  archer: { range: 42, aim: 2.4, commit: 0.6, rest: 5 },                             // commit: the aim stops following you this long before the shot
+  archer: { range: 42, aim: 3.6, commit: 0.6, rest: 5 },                             // commit: the aim stops following you this long before the shot
   knight: { sight: 34, charge: 15, warning: 1.4, steer: 0.35, down: 5 },
   hound: { behind: 9, speed: 5, sniff: 2.5, bark: 4, friend: 30 },                   // behind: seconds back along your trail
   goose: { turf: 17, speed: 6.4, honk: 1.8 },

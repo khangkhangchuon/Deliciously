@@ -18,14 +18,18 @@ export class Butcher extends Foe {
     this.head = make(g => { face(g, '#f0b89a'); part(g, box(0.34, 0.09, 0.08), '#5a3520', 0, 0.09, 0.27); part(g, cyl(0.24, 0.27, 0.12, 9), '#f3ead8', 0, 0.43); }, r, 0, 1.42);
     this.arms = [-1, 1].map(s => make(g => { part(g, cyl(0.12, 0.13, 0.5, 7), '#f0b89a', 0, -0.2); part(g, blob(0.12), '#f0b89a', 0, -0.48); if (s > 0) { part(g, cyl(0.035, 0.035, 0.25, 6), '#6f4a2d', 0, -0.52, 0.12, Math.PI / 2); part(g, box(0.04, 0.26, 0.4), '#d5dae0', 0, -0.48, 0.42); } }, r, s * 0.46, 1.32)); this.legs = legsOf(r, '#4a3a30');
   }
+  lure(p) { if (this.hunting() || this.helpless()) return false; this.speak(['What was that?', 'Hm? A bell?']); this.cool = 5; this.go('patrol', 14, { x: p.x, z: p.z }); return true; }
   watched() { return !this.P.hue && this.P.all.some(v => !v.asleep() && gap(v.pos, this.P.ram.pos) < K.butcher.witness); }
   hunting() { return this.state === 'warn' || this.state === 'chase'; }
-  doing() { return this.state === 'stalk' ? ' (thinks thou art mutton)' : this.state === 'act' ? ' (being watched)' : super.doing(); }
+  helpless() { return super.helpless() || this.state === 'leave'; }
+  doing() { return this.state === 'stalk' ? ' (thinks thou art mutton)' : this.state === 'act' ? ' (being watched)' : this.state === 'leave' ? ' (off to bed)' : super.doing(); }
   step(dt) {
     this.begin(dt); const P = this.P, ram = P.ram, d = gap(ram.pos, this.pos), tasty = !ram.hidden && (P.innocent() || P.meek()), sees = this.spots(tasty ? K.butcher.smell : K.butcher.sight * (P.hue ? 2 : 1));
+    if (P.part === 'night' && this.state !== 'leave') { this.speak(['Bed. I dream of chops.']); this.go('leave', 45, [...P.gates].sort((a, b) => gap(a, this.pos) - gap(b, this.pos))[0]); }
     switch (this.state) {
       case 'patrol': if (sees && this.cool <= 0) { this.speak(tasty ? ['What a lovely little lamb...', 'Hello, Sunday.'] : ['That one hath good legs.', 'Mutton. Walking about!']); return this.go('stalk', 14); } if (!this.goal) this.go('patrol', 50, pick(P.all).pos.clone()); if (this.walk(this.goal, 2.4, dt) < 3 || this.t <= 0) this.go('patrol'); break;
       case 'stalk': if (!sees || this.t <= 0) { this.cool = 6; return this.go('patrol'); } this.walk(ram.pos, tasty ? 4.4 : 3.6, dt); if (d < 9) { if (this.watched()) return this.go('act', 6); this.speak(['Hold still, chops!', 'DINNER!']); sound.sharpen(); this.go('warn', K.butcher.warning); } break;
+      case 'leave': if (this.walk(this.goal, 4.4, dt) < 3 || this.t <= 0) P.dismiss(this); break;
       case 'act': this.look(ram.pos, dt); if (this.wordsT <= -1) this.speak(['Lovely weather!', 'Nothing. No cleaver. Good day!', 'I was only... counting it.']); if (!this.watched() && sees) { sound.sharpen(); return this.go('warn', K.butcher.warning); } if (this.t <= 0) { this.cool = 12; this.go('patrol'); } break;
       case 'warn': this.look(ram.pos, dt); if (this.t <= 0) { this.lost = 0; this.go('chase', 12); } break;
       case 'chase': if (this.watched()) return this.go('act', 5); this.lost = this.open(ram.pos) && !ram.hidden ? 0 : this.lost + dt; if (this.lost > 3.5 || this.t <= 0) { this.speak(['Another day, chops.']); this.cool = 8; return this.go('patrol'); }
@@ -51,6 +55,8 @@ export class Wolf extends Foe {
   }
   hunting() { return this.state === 'howl' || this.state === 'chase'; }
   helpless() { return this.state === 'flee' || this.state === 'leave'; }
+  lose(t) { this.blind = t; if (this.hunting()) this.go('skulk', t + 1); }
+  lure(p) { if (this.hunting() || this.helpless()) return false; this.go('heed', 9, { x: p.x, z: p.z }); return true; }
   doing() { return this.state === 'skulk' ? ' (waiting for the dark)' : this.state === 'leave' ? ' (going home)' : super.doing(); }
   step(dt) {
     this.begin(dt); const P = this.P, ram = P.ram, d = gap(ram.pos, this.pos), lit = P.lit(ram.pos);
@@ -60,6 +66,7 @@ export class Wolf extends Foe {
     for (const f of P.foes) if (f.constructor === Butcher && gap(f.pos, this.pos) < 7 && !f.helpless()) f.hit('wolf');
     switch (this.state) {
       case 'prowl': this.walk(ram.pos, 4.6, dt); if (d < K.wolf.sight * (P.hue ? 2 : 1) && !lit && this.spots(K.wolf.sight * 2)) { sound.howl(); this.speak(['Awoooo!'], 0.4); this.go('howl', K.wolf.warning); } else if (lit && d < 22) this.go('skulk', 3); break;
+      case 'heed': if (this.walk(this.goal, 5, dt) < 2 || this.t <= 0) this.go('prowl'); break;
       case 'skulk': this.look(ram.pos, dt); if (d < 13) { this.yaw = Math.atan2(this.pos.x - ram.pos.x, this.pos.z - ram.pos.z); this.bolt(3, dt); } if (!lit || this.t <= 0) this.go('prowl'); break;
       case 'howl': this.look(ram.pos, dt); if (this.t <= 0) this.go('chase', 11); break;
       case 'chase': if (lit || ram.hidden || this.t <= 0 || !this.low()) return this.go('skulk', 5); this.walk(ram.pos, K.wolf.chase, dt); if (gap(ram.pos, this.pos) < 1.2) P.caught(this); break;
@@ -83,16 +90,19 @@ export class Archer extends Foe {
   }
   gone() { super.gone(); this.P.scene.remove(this.line); }
   hunting() { return this.state === 'aim'; }
+  lose(t) { this.blind = t; if (this.hunting()) this.go('watch', t); }
+  count() { return this.state !== 'aim' ? null : this.t > K.archer.commit ? Math.ceil(this.t - K.archer.commit) : 0; } // 3, 2, 1, then 0: dodge now
   doing() { return this.state === 'aim' ? ' TAKES AIM!' : this.state === 'stun' ? ' (helpless)' : ' (on the rooftops)'; }
   perch(p) { const ok = this.perches.filter(q => { const d = gap(q, p); return d > 15 && d < 38 && gap(q, this.pos) > 4; }); return pick(ok.length ? ok : this.perches); }
   low() { return true; }
   step(dt) {
     this.begin(dt); const P = this.P, ram = P.ram, d = gap(ram.pos, this.pos);
     switch (this.state) {
-      case 'watch': this.look(ram.pos, dt); if (this.t > 0) break; if (d < K.archer.range && !P.innocent() && this.spots(K.archer.range)) { this.speak(['I have thee...', 'Wait for it...']); sound.draw(); this.at.copy(ram.pos); this.go('aim', K.archer.aim); } else if (this.t < -2.5) { this.from = this.pos.clone(); this.go('leap', 0, this.perch(ram.pos)); this.span = Math.max(0.5, gap(this.goal, this.from) / 14); this.t = this.span; } break;
+      case 'watch': this.look(ram.pos, dt); if (this.t > 0) break; if (d < K.archer.range && !P.innocent() && this.spots(K.archer.range)) { this.speak(['I have thee...', 'Wait for it...']); sound.draw(); this.at.copy(ram.pos); this.told = null; this.go('aim', K.archer.aim); } else if (this.t < -2.5) { this.from = this.pos.clone(); this.go('leap', 0, this.perch(ram.pos)); this.span = Math.max(0.5, gap(this.goal, this.from) / 14); this.t = this.span; } break;
       case 'leap': { const u = 1 - Math.max(0, this.t) / this.span; this.look(this.goal, dt); this.pos.lerpVectors(this.from, this.goal, u); this.pos.y += Math.sin(u * Math.PI) * 5; this.speed = 8; if (this.t <= 0) { this.pos.copy(this.goal); this.go('watch', 0.8); } break; }
       case 'aim': { // follows you, then commits a moment before he looses
         this.look(ram.pos, dt); if (ram.hidden) return this.go('watch', 1.5);
+        const n = this.count(); if (n !== this.told) { this.told = n; sound.tick(n === 0); }
         if (this.t > K.archer.commit) { const v = ram.body.linvel(); this.at.set(ram.pos.x + v.x * K.archer.commit, ram.pos.y, ram.pos.z + v.z * K.archer.commit); } else if (this.t <= 0) this.loose(); break;
       }
       case 'stun': if (this.t <= 0) this.go('watch', 1); break;
@@ -101,7 +111,7 @@ export class Archer extends Foe {
   loose() {
     const P = this.P, from = new THREE.Vector3(this.pos.x, this.pos.y + 1.3, this.pos.z), dir = this.at.clone().sub(from).normalize(), r = this.ray; r.origin = from; r.dir = dir; sound.arrow(); this.go('watch', K.archer.rest);
     const wall = P.field.world.castRayAndGetNormal(r, 60, true, undefined, undefined, undefined, P.ram.body, c => c.parent()?.handle !== undefined), reach = wall ? wall.timeOfImpact : 60, near = p => { const v = new THREE.Vector3(p.x, p.y + 0.1, p.z).sub(from), k = v.dot(dir); return k > 0 && k < reach + 0.7 ? v.addScaledVector(dir, -k).length() : 99; };
-    if (!P.ram.hidden && near(P.ram.pos) < 0.6) return P.caught(this);
+    if (!P.ram.hidden && near(P.ram.pos) < 0.6 && !P.gear.arrow()) return P.caught(this);
     for (const f of P.foes) if (f !== this && near({ x: f.pos.x, y: f.pos.y + 0.8, z: f.pos.z }) < 0.8) { f.hit('arrow'); P.ui.note(`${this.name} hath shot ${f.name}! "Sorry!"`); }
     const t = wall && P.field.things.get(wall.collider.parent()?.handle); if (t?.k.pieces) P.field.smash(t, dir.multiplyScalar(6));
   }
@@ -120,6 +130,7 @@ export class Knight extends Foe {
     this.lance = make(g => { part(g, cyl(0.025, 0.08, 3.2, 7), '#f0e6d0', 0, 1.1); part(g, cyl(0.17, 0.08, 0.2, 8), S, 0, -0.2); }, r, 0.5, 1.9, 0.2); this.legs = beast(r, '#6f4526', 1.5, 0.85);
   }
   hunting() { return this.state === 'warn' || this.state === 'charge'; }
+  lure(p) { if (this.hunting() || this.helpless()) return false; this.speak(['What was that?', 'Hm? A bell?']); this.cool = 5; this.go('patrol', 14, { x: p.x, z: p.z }); return true; }
   doing() { return this.state === 'warn' ? ' LOWERS HIS LANCE!' : this.state === 'charge' ? ' CHARGES! SIDESTEP!' : this.state === 'stun' ? ' (clanking)' : ''; }
   step(dt) {
     this.begin(dt); const P = this.P, ram = P.ram, d = gap(ram.pos, this.pos);
@@ -153,6 +164,8 @@ export class Hound extends Foe {
   }
   chasing() { return this.friend <= 0 && this.state === 'track' && gap(this.P.ram.pos, this.pos) < 9; }
   doing() { return this.friend > 0 ? ` (thy friend for ${Math.ceil(this.friend)}s)` : this.sniff > 0 ? ' (sniffing thee out)' : ' (on thy scent)'; }
+  lose(t) { this.trail = []; this.go('stun', t); }
+  lure(p) { if (this.friend > 0 || this.state !== 'track') return false; this.go('eat', 11, { x: p.x, z: p.z }); return true; }
   feed(t) { if (this.friend > 0 || gap(t.pos, this.pos) > 14) return false; this.go('eat', 12, t.pos.clone()); this.P.field.remove(t); this.friend = K.hound.friend; this.sniff = 0; this.P.ui.note(`${this.name} loves thee now. Briefly.`); return true; }
   step(dt) {
     this.begin(dt); const P = this.P, ram = P.ram, d = gap(ram.pos, this.pos); this.friend -= dt; this.bark -= dt;
@@ -160,7 +173,7 @@ export class Hound extends Foe {
     if (this.state === 'stun' || this.state === 'flee') { if (this.state === 'flee') this.bolt(6, dt); if (this.t <= 0) this.go('track'); return; }
     if (this.state === 'eat') { if (this.walk(this.goal, 5, dt) < 0.8 && this.t < 8) this.go('track'); return; }
     if (this.friend > 0) { if (d > 3) this.walk(ram.pos, 6, dt); else this.look(ram.pos, dt); return; }
-    if (d > 3.2) this.walk(d < 9 ? ram.pos : this.trail[0], K.hound.speed, dt); else this.look(ram.pos, dt);
+    if (d > 3.2) this.walk(d < 9 ? ram.pos : this.trail[0] ?? ram.pos, K.hound.speed, dt); else this.look(ram.pos, dt);
     if (ram.hidden && d < 5) { this.sniff += dt; if (this.sniff > K.hound.sniff && !ram.hidden.seen) { ram.hidden.seen = true; P.ui.note(`${this.name} hath sniffed thee out! GET OUT!`); P.raise(ram.pos, 60); } } else this.sniff = 0;
     if (d < 9 && this.bark <= 0 && (!P.innocent() || ram.hidden?.seen)) { this.bark = K.hound.bark; sound.bark(); this.speak(['WOOF!', 'Woof! WOOF!', 'Arf!'], 1.6); P.raise(ram.pos, 55); for (const v of P.around(this.pos, 10, v => v.asleep())) v.wake(); }
   }
@@ -184,6 +197,7 @@ export class Goose extends Foe {
     else if (this.state === 'rage') { if (!in_) return this.go('guard', 1); if (d > 1.7) this.walk(ram.pos, K.goose.speed, dt); else this.look(ram.pos, dt); if (d < 6 && this.honk <= 0) { this.honk = K.goose.honk; sound.honk(); this.speak(['HONK!', 'HONK! HONK!'], 1.5); P.raise(ram.pos, 38); } }
     else if (this.t <= 0) this.go('guard');
   }
+  lose() { this.go('guard', 4); }
   hit() { /* nothing */ }
   draw(dt, alpha, time) { this.place(alpha); this.phase += dt * 14; const mad = this.state === 'rage'; this.root.rotation.z = this.speed ? Math.sin(this.phase) * 0.12 : 0; this.wings.forEach((w, i) => { w.rotation.z = mad ? (i ? 1 : -1) * (0.7 + Math.sin(time * 24) * 0.5) : (i ? -1 : 1) * 1.3; }); this.head.rotation.x = mad ? 0.75 : 0; }
 }

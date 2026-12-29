@@ -1,7 +1,7 @@
 // The priests: a Father, a Friar and a Bishop. They're the only ones in town who are right about you. One touch ends the run.
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
-import { PRIEST, PRIESTS, ORDERS as O, DAY } from './tune.js';
+import { PRIEST, PRIESTS, ORDERS as O, DAY, GEAR as G } from './tune.js';
 import { Foe } from './foe.js';
 import { part, box, cyl, blob, cross, bake, model } from './build.js';
 import { kindModel } from './world.js';
@@ -56,7 +56,7 @@ export class Priest extends Foe {
   babble(v) { if (this.helpless()) return; this.meter = 0; this.go('babble', O.babble, v); }
 
   sees() {
-    const ram = this.P.ram, p = ram.pos, d = gap(p, this.pos); if (this.blind > 0 || (ram.hidden && !ram.hidden.seen) || d > this.sight() || (inWheat(p) && ram.speed < 6.5)) return false;
+    const ram = this.P.ram, p = ram.pos, d = gap(p, this.pos); if (this.blind > 0 || this.P.gear.smoked(p) || (ram.hidden && !ram.hidden.seen) || d > this.sight() || (inWheat(p) && ram.speed < 6.5)) return false;
     if (d > 3 && Math.abs(wrap(Math.atan2(p.x - this.pos.x, p.z - this.pos.z) - this.yaw)) > (this.state === 'chase' ? 2 : 1.15)) return false;
     const len = Math.hypot(d, p.y - 0.9) || 1, r = this.ray; r.origin.x = this.pos.x; r.origin.z = this.pos.z; r.dir = { x: (p.x - this.pos.x) / len, y: (p.y - 0.9) / len, z: (p.z - this.pos.z) / len };
     return !this.P.field.world.castRay(r, len, true, undefined, undefined, undefined, ram.body, c => !this.P.field.things.has(c.parent()?.handle));
@@ -64,6 +64,8 @@ export class Priest extends Foe {
   feast(t) { if (!this.c.feast || this.helpless() || gap(t.pos, this.pos) > 18) return false; this.P.field.remove(t); this.say('feast'); this.meter = 0; this.go('feast', this.c.feast + 4, t.pos.clone()); this.P.ui.note(`${this.name} cannot resist.`); return true; }
   alarm(p) { if (this.hunting() || this.helpless()) return; this.say('rush'); this.go('rush', 40, { x: p.x, z: p.z }); }
   spot(delay = this.c.warning) { if (this.hunting() || this.helpless()) return; this.meter = 1; this.last.copy(this.P.ram.pos); this.say('spot'); sound.alarm(); this.go('spot', delay); }
+  lose(t) { if (this.helpless()) return; this.blind = Math.max(this.blind, t); if (this.hunting()) { this.meter = 0.2; this.say('blind'); this.go('search', t + 2); } }
+  lure(p) { if (this.helpless() || (this.hunting() && this.sees())) return false; this.meter = Math.min(this.meter, 0.4); this.say('rush'); this.go('rush', 25, { x: p.x, z: p.z }); return true; }
   hit(kind) { // something flung at him
     this.meter = Math.min(this.meter, 0.4);
     if (kind === 'hive') { this.say('bees'); this.go('flee', 6); } else if (kind === 'sack') { this.blind = 6; this.say('blind'); this.go('stun', 5); } else { this.say('stun'); this.go('stun', kind === 'barrel' ? 3.5 : 1.8); }
@@ -82,10 +84,10 @@ export class Priest extends Foe {
     const P = this.P, ram = P.ram, d = gap(ram.pos, this.pos), seen = this.sees(), low = ram.pos.y < 1.9;
     if (seen && !P.innocent() && !this.helpless()) {
       const hat = ram.hat ? (ram.hat === 'hat_priest' ? 0.2 : 0.55) : 1;
-      this.meter += dt * (this.c.notice + this.c.noticeSuspicion * P.suspicion / 100) * (1.5 - d / this.sight()) * (ram.speed > 7 ? 1.6 : 1) * hat * (P.held ? 1.5 : 1) * (P.meek() ? 0.4 : 1);
+      this.meter += dt * (this.c.notice + this.c.noticeSuspicion * P.suspicion / 100) * (1.5 - d / this.sight()) * (ram.speed > 7 ? 1.6 : 1) * hat * (P.held ? 1.5 : 1) * (P.gear.held === 'lid' ? G.clank : 1) * (P.meek() ? 0.4 : 1);
       if (this.meter >= 1) this.spot();
     } else if (!this.hunting()) this.meter = Math.max(0, this.meter - dt * 0.14);
-    if (d < 1.3 && low && !ram.hidden && !this.helpless()) this.spot(0.8); // he'd notice being trodden on
+    if (d < 1.3 && low && !ram.hidden && this.blind <= 0 && !this.helpless()) this.spot(0.8); // he'd notice being trodden on
     switch (this.state) {
       case 'patrol':
         if (this.meter > 0.45 && seen) { if (this.cool <= 0) { this.say('look'); this.cool = 8; } this.look(ram.pos, dt); if (d > 7) this.walk(ram.pos, 1.6, dt); break; }
@@ -109,7 +111,7 @@ export class Priest extends Foe {
       case 'spot': this.look(ram.pos, dt); if (this.t <= 0) { this.unseen = 0; this.go('chase', 0); } break;
       case 'chase': {
         if (this.c.wind && (this.puff -= dt) <= 0) { this.say('pant'); this.puff = this.c.wind; this.meter = 0; return this.go('pant', this.c.pant); }
-        const found = ram.hidden ? ram.hidden.seen : seen || d < 5;
+        const found = ram.hidden ? ram.hidden.seen : seen || (d < 5 && this.blind <= 0 && !P.gear.smoked(ram.pos));
         if (found) { this.last.copy(ram.pos); this.unseen = 0; } else this.unseen += dt;
         const left = this.walk(this.last, this.c.chase, dt, this.rank !== 'bishop'); // the Bishop doesn't fit through fences
         if (gap(ram.pos, this.pos) < this.c.touch && (ram.hidden || low)) return P.caught(this);

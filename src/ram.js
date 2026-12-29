@@ -201,12 +201,13 @@ export class Ram {
       t.vel.copy(t.body.linvel()); // being butted doesn't count as a crash; landing does
       sound[t.k.sound === 'clang' ? 'clang' : 'thud']();
     }
+    const door = wall && !struck && this.field.onKnock?.(this.pos); // a door, not just a wall
     if (struck || wall) {
       const v = this.body.linvel();
       this.body.setLinvel({ x: v.x * 0.45, y: v.y, z: v.z * 0.45 }, true);
-      this.shake = 0.45; this.freeze = 0.05;
+      this.shake = door ? 0.15 : 0.45; this.freeze = 0.05; if (door) this.buttT = 0;
     }
-    if (wall && !struck) { // headbutting a house: the house wins
+    if (wall && !struck && !door) { // headbutting a house: the house wins
       this.body.setLinvel({ x: -f.x * 4, y: 1, z: -f.z * 4 }, true);
       sound.thud(); this.goLimp(1.4);
     }

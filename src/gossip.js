@@ -43,9 +43,9 @@ export class Gossip {
       const b = a && free.filter(o => o !== a && gap(o.pos, a.pos) < 24).sort((x, y) => gap(x.pos, a.pos) - gap(y.pos, a.pos))[0];
       if (b) { const secret = this.secret(a, b); for (const [v, o] of [[a, b], [b, a]]) { v.go('chat', 22, { who: o, secret, talk: 13, line: 0 }); v.cool.chat = 25 + Math.random() * 15; } }
     }
-    const quiet = r.hidden || r.grazing || P.innocent(), pair = quiet && P.all.find(v => v.state === 'chat' && v.goal.close && !v.goal.secret.taken && gap(v.pos, r.pos) < G.earshot);
+    const quiet = r.hidden || r.grazing || P.innocent(), pair = quiet && P.all.find(v => (v.state === 'chat' || v.state === 'tryst') && v.goal.close && !v.goal.secret.taken && gap(v.pos, r.pos) < G.earshot);
     if (pair) { this.listening = pair; this.ear += dt / G.listen; if (this.ear >= 1) { this.learn(pair.goal.secret); this.ear = 0; } } else { this.listening = null; this.ear = Math.max(0, this.ear - dt); }
-    const m = this.menu; if (m && (m.v.mine || m.v.busy() || m.v.asleep() || gap(m.v.pos, r.pos) > F.reach + 1.5 || r.hidden)) this.menu = null;
+    const m = this.menu; if (m && (m.v.mine || m.v.busy() || m.v.asleep() !== !!m.dream || gap(m.v.pos, r.pos) > F.reach + 1.5 || r.hidden)) this.menu = null;
   }
   secret(a, b) { // about somebody they both know, and preferably somebody with something to lose
     const others = this.P.faithful().filter(v => v !== a && v !== b && gap(v.home, a.home) < 60), tied = others.filter(v => this.ties.some(t => t.a === v || t.b === v)), about = pick(tied.length ? tied : others) ?? this.P.all.find(v => v !== a && v !== b);
@@ -67,13 +67,13 @@ export class Gossip {
   }
   hint(v, c) { const t = this.tie(v, c); return t?.known ? TIES[t.kind].hint : 'no tie thou knowest of'; }
   choose(i) {
-    const m = this.menu, o = m?.options[i]; if (!o) return; this.menu = null; const P = this.P, { v } = m, { s } = o, c = s.about;
+    const m = this.menu, o = m?.options[i]; if (!o) return; this.menu = null; if (m.dream) return this.P.night.whisper(m.v, o.k); const P = this.P, { v } = m, { s } = o, c = s.about;
     this.secrets = this.secrets.filter(x => x !== s); v.cool.gossip = F.gossipCooldown; v.told = (v.told ?? 0) + 1; P.ram.nod = 0.8; sound.whisper(); P.ui.whisper(`${c.name} ${s.lines[0]}`);
     if (v.told > G.patience) { P.suspect(8); v.say('backfire'); v.go('snitch', 40, { x: P.ram.pos.x, z: P.ram.pos.z }); return P.ui.note(`${v.name} wonders why a ram knows so much. They run to the priest!`); }
-    const k = P.crime(v, s.lie ? 'lie' : 'gossip'), t = this.tie(v, c), rumour = { about: c, lines: s.lines, lie: s.lie, level: 0, power: 1, heard: new Set(), hops: F.hops + (P.part === 'afternoon' ? 2 : 0) };
+    const k = P.crime(v, s.lie ? 'lie' : 'gossip'), t = this.tie(v, c), rumour = { about: c, lines: s.lines, lie: s.lie, level: 0, power: s.power ?? 1, heard: new Set(), hops: F.hops + (P.part === 'afternoon' ? 2 : 0) };
     if (t) t.known = true;
     if (t?.kind === 'rival') { rumour.hops += 3; rumour.power = 1.35; P.ui.note(`${v.name} hath waited YEARS for this.`); }
-    this.hear(v, rumour, F.whisper * k * (s.lie ? 0.6 : 1));
+    this.hear(v, rumour, F.whisper * k * (s.power ?? 1) * (s.lie ? 0.6 : 1));
     if (t && t.kind !== 'rival' && !s.lie && !c.mine && !v.busy()) {
       const love = t.kind === 'love'; P.ui.note(`${v.name} storms off to find ${c.name}!`); v.go('accuse', 40, { who: c, crime: 'gossip', words: fill(pick(TIES[t.kind].angry), { who: c.name }), hit: (love ? G.heartbreak : G.debt) * k, own: (love ? G.heartbreak : G.debt) * 0.8 * k, note: love ? `${v.name}'s heart is broken, very loudly.` : `${v.name} wants their money from ${c.name}.` });
     } else if (!t) P.ui.note(`${v.name} will surely tell someone.`);

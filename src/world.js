@@ -177,7 +177,7 @@ export class Field {
     this.spinners = [];
     this.trees = [];
     this.chimneys = [];
-    this.lanterns = [];
+    this.lanterns = []; this.doors = [];
     this.debris = [];
     buildVillage(this);
     this.reset();

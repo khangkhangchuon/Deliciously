@@ -20,6 +20,8 @@ export class Foe {
   begin(dt) { this.prev.copy(this.pos); this.prevYaw = this.yaw; this.speed = 0; this.t -= dt; this.wordsT -= dt; this.cool -= dt; this.blind -= dt; }
   hunting() { return false; }
   chasing() { return this.hunting(); } // worth telling the player about, deadly or not
+  lose(t) { this.blind = Math.max(this.blind, t); if (this.hunting()) { this.speak(['Where did it go?', '*cough* Smoke!']); this.cool = t; this.go('patrol'); } } // smoked out
+  lure() { return false; } // a bell rings: true if they go to look
   helpless() { return this.state === 'stun' || this.state === 'flee'; }
   hit() { if (!this.helpless()) { this.speak(['Oof!', 'Who threw that?', 'My good boots!']); this.go('stun', 3); } }
   doing() { return this.hunting() ? '. RUN!' : this.helpless() ? ' (helpless)' : ''; }
@@ -30,7 +32,7 @@ export class Foe {
     r.origin = { x: this.pos.x, y: this.pos.y + eye, z: this.pos.z }; r.dir = { x: (p.x - this.pos.x) / len, y: (y - eye - this.pos.y) / len, z: (p.z - this.pos.z) / len };
     return !this.P.field.world.castRay(r, len, true, undefined, undefined, undefined, this.P.ram.body, c => !this.P.field.things.has(c.parent()?.handle));
   }
-  spots(range) { const r = this.P.ram; return !r.hidden && this.blind <= 0 && gap(r.pos, this.pos) < range && this.open(r.pos); }
+  spots(range) { const r = this.P.ram; return !r.hidden && this.blind <= 0 && !this.P.gear.smoked(r.pos) && gap(r.pos, this.pos) < range && this.open(r.pos); }
   mood() { return 1; }
   walk(to, speed, dt, hurry = false) {
     const { nav, field } = this.P; this.wayT -= dt;

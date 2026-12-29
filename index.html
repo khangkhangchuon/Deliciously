@@ -22,7 +22,7 @@ b{color:#ffe08a}
 #faithbar{height:20px;margin-top:4px;border:3px solid #4a3220;border-radius:12px;background:#3a1518;overflow:hidden}
 #faithfill{height:100%;background:linear-gradient(#ffe79a,#f0b429);transition:width .3s}
 #note,#whisper{position:fixed;left:0;right:0;text-align:center;transition:opacity .4s;opacity:0;pointer-events:none;padding:0 20px;text-shadow:0 1px 3px #000c}
-#note{top:96px;font-size:18px;font-weight:bold}#whisper{bottom:27vh;font:italic 900 30px Georgia,serif;color:#ffd0c4}
+#note{left:27vw;right:27vw;top:96px;font-size:18px;font-weight:bold}#whisper{bottom:27vh;font:italic 900 30px Georgia,serif;color:#ffd0c4}
 #prompts{position:fixed;bottom:26px;left:0;right:0;text-align:center;font-size:18px;pointer-events:none}
 #prompts span{display:inline-block;margin:4px 6px;padding:6px 14px;border-radius:9px;background:#1d140ecc}
 #guide{position:fixed;bottom:84px;left:0;right:0;text-align:center;font-weight:bold;pointer-events:none;text-shadow:0 1px 3px #000c}#arrow{display:inline-block;font-size:22px;margin-right:8px}
@@ -34,10 +34,15 @@ b{color:#ffe08a}
 .soul .words{bottom:34px;margin:0;width:max-content;max-width:210px;padding:6px 11px;border-radius:11px;background:#fffaf0;color:#2b2018;font-size:14px;line-height:1.3}
 .soul .pop{top:-52px;font-size:22px;font-weight:900;color:#ff6a55;text-shadow:0 2px 0 #300}
 #start{z-index:5}
-#intro{position:fixed;left:20px;top:84px;width:330px;pointer-events:none}#intro>div{margin-bottom:9px;padding:11px 16px;border-radius:12px;background:#1d140eeb;border-left:6px solid #e0b34a;animation:arrive .35s ease-out}#intro>.deadly{border-color:#e03a2a}
-#intro h3{margin:0;font:900 23px/1.15 Georgia,serif}#intro em{font-size:14px;color:#ffb0a0}#intro p{margin:6px 0 0;font-size:15px;line-height:1.35}#intro b{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.06em}#intro .short h3{font-size:16px}#intro .short :is(em,.does,b){display:none}#intro .short p{margin-top:3px;font-size:14px}
+#intro{position:fixed;left:20px;top:92px;width:310px;pointer-events:none;padding:11px 16px;border-radius:12px;background:#1d140eeb;border-left:6px solid #e0b34a;animation:arrive .35s ease-out}#intro.deadly{border-color:#e03a2a}
+#intro h3{margin:0;font:900 23px/1.15 Georgia,serif}#intro em{font-size:14px;color:#ffb0a0}#intro p{margin:6px 0 0;font-size:15px;line-height:1.35}#intro b{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.06em}
+#cue{position:fixed;transform:translateX(-50%);white-space:nowrap;pointer-events:none;font-size:25px;font-weight:900;color:#ffe08a;-webkit-text-stroke:4px #1d140e;paint-order:stroke fill}#maphint{position:fixed;left:20px;top:62px;font-size:14px;font-weight:bold;text-shadow:0 1px 2px #000a}
+#book{position:fixed;inset:0;z-index:4;display:flex;align-items:center;justify-content:center;background:#120c08b8}#page{display:flex;gap:22px;padding:18px 24px;border-radius:14px;background:#f1e3bf;color:#2b2018;border:5px solid #5b3a22;max-width:96vw;max-height:94vh;box-sizing:border-box;overflow:auto}
+#map{width:520px;height:520px;border-radius:8px;display:block}#legend{font-size:13px;font-weight:bold;margin-top:7px;width:520px;line-height:1.6}#legend i{display:inline-block;width:11px;height:11px;border-radius:50%;border:1px solid #2b2018;margin:0 4px 0 9px;vertical-align:-1px}#legend b{color:#8a3a2a}#legend i:first-child{margin-left:0}
+#page h2{margin:0 0 7px;font:900 21px Georgia,serif}#side{width:580px}#slots{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-bottom:14px}#slots div,#beasts div{padding:7px 10px;border-radius:8px;background:#fff8e2;font-size:13px;line-height:1.3}#slots b{display:block;font-size:12px;color:#8a5a2a}#slots strong{display:block;font:900 16px Georgia,serif;margin:1px 0 3px}#slots strong::first-letter{text-transform:uppercase}
+#beasts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}#beasts strong{display:block;font:900 15px Georgia,serif}#beasts em{display:block;font-size:12px;color:#8a3a2a}#beasts .here{outline:2px solid #b8402f}#beasts .unknown{opacity:.5}
 @keyframes arrive{from{transform:translateX(-110%)}to{transform:none}}
-body:has(#start:not(.hidden)) :is(#intro,#prompts,#guide,#orders,#state,#secrets,#ear,#danger){visibility:hidden}
+body:has(#start:not(.hidden)) :is(#intro,#cue,#maphint,#prompts,#guide,#orders,#state,#secrets,#ear,#shot,#danger){visibility:hidden}
 .soul .hunch{top:4px;white-space:nowrap;font-size:12px;font-weight:bold;color:#ffd0e0;text-shadow:0 1px 2px #000}.tag div{top:-8px;white-space:nowrap;font-size:12px;color:#fff1c0;text-shadow:0 1px 2px #000,0 0 4px #000}
 #dial{position:fixed;top:12px;right:150px;width:36px;height:36px;border-radius:50%;border:3px solid #4a3220;background:conic-gradient(#ffb7a6 0 25%,#9fd4ee 0 50%,#f0a04f 0 75%,#31477f 0)}#hand{position:absolute;inset:0}#hand::after{content:'';position:absolute;left:50%;top:0;width:4px;height:50%;margin-left:-2px;border-radius:2px;background:#2a1c12}
 #part{position:fixed;top:19px;right:202px;font:900 18px Georgia,serif;text-transform:capitalize;text-shadow:0 1px 3px #000c}
@@ -51,6 +56,7 @@ body:has(#start:not(.hidden)) :is(#intro,#prompts,#guide,#orders,#state,#secrets
 #foes{position:fixed;top:56px;right:20px;width:380px;text-align:right;font-size:13px;font-weight:bold;line-height:1.55;text-shadow:0 1px 2px #000,0 0 5px #000a}#foes .mini{margin:1px 0 3px 200px}#foes i{background:#c77dff}.parrow{display:inline-block;font-size:15px;margin-right:6px}
 #foes .wary{color:#f0c8ff}#foes .hunted{color:#ff8a78;font-size:17px}#foes .friend{color:#b8ffa0}
 #susbar{position:relative;height:11px}#susbar u{position:absolute;top:0;bottom:0;width:2px;background:#fff1c0}#susfloor{position:absolute;top:0;background:#7d1722}#sus.hue{color:#ff8a78}#tip{font-size:19px;font-style:italic;margin:0 0 14px;color:#ffe08a}
+#shot{position:fixed;transform:translate(-50%,-100%);pointer-events:none;font:900 76px/1 Georgia,serif;color:#fff;-webkit-text-stroke:3px #7a0f0a;paint-order:stroke fill;text-shadow:0 3px 10px #000c}#shot.now{color:#ff4a34;font-size:64px;-webkit-text-stroke-color:#fff}#shot.beat{animation:beat .25s ease-out}@keyframes beat{from{scale:1.6}to{scale:1}}
 #danger{position:fixed;inset:0;pointer-events:none;opacity:0;box-shadow:inset 0 0 130px 40px #b0101a}
 #breath{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);width:200px;transition:opacity .3s}
 #state{position:fixed;bottom:122px;left:0;right:0;text-align:center;font-weight:bold;color:#c9ffb0;text-shadow:0 1px 3px #000c;pointer-events:none}
@@ -61,11 +67,12 @@ body:has(#start:not(.hidden)) :is(#intro,#prompts,#guide,#orders,#state,#secrets
 <div id="souls"></div><div id="thine"></div><div id="count"></div><div id="clock"></div><div id="dial"><div id="hand"></div></div><div id="part"></div><div id="secrets"></div><div id="menu"></div><div id="ear">Eavesdropping<div class="mini"><i id="earfill"></i></div></div>
 <div id="faith">Faith of the village <span id="faithnum"></span><div id="faithbar"><div id="faithfill"></div></div></div>
 <div id="sus"><span id="susname">Suspicion</span><div class="mini" id="susbar"><i id="susfill"></i><i id="susfloor"></i></div></div>
-<div id="foes"></div><div id="intro"></div><div id="danger"></div><div id="state"></div><div id="breath" class="mini"><i id="breathfill"></i></div>
+<div id="foes"></div><div id="intro"></div><div id="cue"></div><div id="maphint"><b>Tab</b> map and book</div>
+<div id="book" style="display:none"><div id="page"><div><h2>The town</h2><canvas id="map"></canvas><div id="legend"><i style="background:#17141c"></i>thee<i style="background:#fff6d8"></i>faithful<i style="background:#ff9a3c"></i>ripe for an offer<i style="background:#7f97cc"></i>abed<i style="background:#d8302a"></i>thine<i style="background:#7a2fa0"></i>enemies<br><i style="background:#b8860b;border-radius:0"></i>hay to hide in<i style="background:#8fe0ff"></i>items: <b>C</b>enser, <b>F</b>leece, pot <b>L</b>id, <b>B</b>ell, or ? until thou hast passed near</div></div><div id="side"><h2>What thou carriest</h2><div id="slots"></div><h2>Who wants thee dead</h2><div id="beasts"></div></div></div></div><div id="shot"></div><div id="danger"></div><div id="state"></div><div id="breath" class="mini"><i id="breathfill"></i></div>
 <div id="orders"><span id="idle"></span><br><b>1</b> Distract the priest<br><b>2</b> Tempt a neighbour<br><b>3</b> Confess for thee<br><b>4</b> Start a riot</div>
 <div id="note"></div><div id="whisper"></div>
 <div id="guide"><span id="arrow">⬆</span><span id="guidetext"></span></div>
-<div id="prompts"><span id="pF"><b>F</b><u></u></span><span id="pX"><b>X</b><u></u></span><span id="pV"><b>V</b><u></u></span><span id="pC"><b>C</b><u></u></span><span id="pG"><b>G</b><u></u></span><span id="pB"><b>B</b><u></u></span></div>
+<div id="prompts"><span id="pF"><b>F</b><u></u></span><span id="pX"><b>X</b><u></u></span><span id="pZ"><b>Z</b><u></u></span><span id="pV"><b>V</b><u></u></span><span id="pC"><b>C</b><u></u></span><span id="pG"><b>G</b><u></u></span><span id="pB"><b>B</b><u></u></span></div>
 <div id="place"></div>
 <div id="start">
   <h1>Deliciously</h1>
@@ -75,7 +82,8 @@ body:has(#start:not(.hidden)) :is(#intro,#prompts,#guide,#orders,#state,#secrets
   <b>WASD</b> trot · <b>Shift</b> gallop · <b>Space</b> jump · <b>Click</b> headbutt · <b>Right click</b> or <b>V</b> kick or fling where you look<br>
   <b>F</b> take, leave or drag · <b>X</b> eat or wear · <b>G</b> whisper · <b>B</b> make an offer · <b>C</b> hide, or hold among lambs to play innocent<br>
   Hold <b>C</b> near two people chatting to overhear a secret. Leave stolen things by a neighbour to have them blamed.<br>
-  <b>1 2 3 4</b> command the souls thou ownest<br>
+  <b>At night</b>, whisper dreams at their windows with <b>G</b>, or headbutt a door and run<br>
+  <b>1 2 3 4</b> command the souls thou ownest · <b>Z</b> use what hangs on thy collar · <b>Tab</b> map and book<br>
   <b>Q</b> flop · <b>R</b> start again · <b>M</b> music · <b>Esc</b> pause</p>
 </div>
 <script type="module" src="/src/main.js"></script>

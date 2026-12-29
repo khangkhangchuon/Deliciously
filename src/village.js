@@ -35,6 +35,10 @@ function site(x, z, ry = 0, y = 0) {
     done() { const m = model(bake(g)); m.position.set(x, y, z); m.rotation.y = ry; field.scene.add(m); return m; },
   };
 }
+// A front door and a bedroom window: lx along the wall, lz out to it, y how high the window is.
+function abode(x, z, ry, lz, doorX, winX, y, lift = 0.16) {
+  const c = Math.cos(ry), s = Math.sin(ry), at = (px, pz) => ({ x: x + px * c + pz * s, z: z - px * s + pz * c }); field.doors.push({ out: ry, door: at(doorX, lz + 1.1), sill: at(winX, lz + 1), pane: { ...at(winX, lz + lift), y } });
+}
 const roofHull = (len, depth, h) => convexHull(new Float32Array([-1, 1].flatMap(s => [s * len / 2, 0, -depth / 2, s * len / 2, 0, depth / 2, s * len / 2, h, 0])));
 const spireHull = (r, h) => convexHull(new Float32Array([-r, 0, -r, r, 0, -r, -r, 0, r, r, 0, r, 0, h, 0]));
 
@@ -63,6 +67,7 @@ function house(x, z, ry, { w = rand(5.8, 7.2), d = 5, floors = rnd() < 0.5 ? 2 :
   part(g, arch(1.15, 2.1, 0.2), '#7a4630', 0, 0, d / 2 + 0.03); cross(g, '#f3e6c8', 0, 1.1, d / 2 + 0.14, 0.4);
   part(g, box(0.34, 0.08, 0.34), TIMBER, 0.95, 2.32, d / 2 + 0.24); lamp(g, box(0.22, 0.3, 0.22), '#ffffff', 0.95, 2.13, d / 2 + 0.24); // a lantern by the door
   { const c = Math.cos(ry), s = Math.sin(ry), lz = d / 2 + 0.7; field.lanterns.push(new THREE.Vector3(x + 0.95 * c + lz * s, 2.1, z - 0.95 * s + lz * c)); }
+  if (!sign || shop) abode(x, z, ry, d / 2, 0, -w * 0.3, 1.45);
   const rh = 3.1; part(g, prism(fw + 0.9, fd + 1.3, rh), roof, 0, y - 0.05); solid(roofHull(fw + 0.9, fd + 1.3, rh), 0, y - 0.05, 0, { hard: false });
   part(g, box(0.75, 2.2, 0.75), STONE_DARK, fw * 0.28, y + 2.4, -0.9);
   if (rnd() < 0.4) field.chimneys.push({ x: x + fw * 0.28 * Math.cos(ry) - 0.9 * Math.sin(ry), y: y + 3.6, z: z - fw * 0.28 * Math.sin(ry) - 0.9 * Math.cos(ry) });
@@ -297,7 +302,7 @@ function mansion(x, z, ry, { w = 10.5, d = 8, wall = '#e8dfca', roof = '#46617d'
     const px = (i - 1.5) * w * 0.235; if (!f && s > 0 && (i === 1 || i === 2)) continue;
     part(g, arch(1.25, 2, 0.16), '#f7f1e3', px, 0.65 + f * 2.9, s * d / 2); part(g, arch(0.95, 1.65, 0.24), '#7fb4d6', px, 0.8 + f * 2.9, s * d / 2); part(g, box(0.07, 1.6, 0.3), '#f7f1e3', px, 1.6 + f * 2.9, s * d / 2);
   }
-  part(g, arch(2.2, 2.75, 0.3), GOLD, 0, 0.1, d / 2); part(g, arch(1.8, 2.45, 0.4), '#4a2f63', 0, 0.1, d / 2); part(g, box(3.2, 0.2, 1.4), '#f7f1e3', 0, 0.1, d / 2 + 0.7); // front door
+  part(g, arch(2.2, 2.75, 0.3), GOLD, 0, 0.1, d / 2); part(g, arch(1.8, 2.45, 0.4), '#4a2f63', 0, 0.1, d / 2); abode(x, z, ry, d / 2, 0, -w * 0.3525, 1.7); part(g, box(3.2, 0.2, 1.4), '#f7f1e3', 0, 0.1, d / 2 + 0.7); // front door
   part(g, box(3.6, 0.2, 1.2), '#f7f1e3', 0, 3.2, d / 2 + 0.6); for (let i = -4; i <= 4; i++) part(g, box(0.1, 0.8, 0.1), GOLD, i * 0.42, 3.7, d / 2 + 1.1); part(g, box(3.6, 0.1, 0.16), GOLD, 0, 4.1, d / 2 + 1.1);
   for (const s of [-1, 1]) { part(g, box(0.9, 2.9, 0.08), cloth, s * w * 0.12, 7.2, d / 2 + 0.25); part(g, blob(0.25, 0), GOLD, s * w * 0.12, 7.4, d / 2 + 0.3); }
   const rh = w * 0.48; part(g, prism(d, w + 0.4, rh), roof, 0, H + 0.1, 0, 0, PI / 2); solid(roofHull(d, w + 0.4, rh), 0, H + 0.1, 0, { hard: false, turn: PI / 2 });
@@ -330,7 +335,7 @@ function hovel(x, z, ry) {
   part(g, box(w, h + 0.3, d), wall, 0, h / 2 - 0.1); s.solid(cuboid(w / 2, h / 2, d / 2), 0, h / 2, 0);
   for (let i = 0; i < 6; i++) part(g, box(rand(0.4, 1), rand(0.3, 0.6), 0.06), pick(['#6f5b3f', '#b59c74', '#8a6f4a']), rand(-w * 0.38, w * 0.38), rand(0.3, h - 0.4), pick([-1, 1]) * d / 2, 0, 0, rand(-0.2, 0.2));
   for (const k of [-1, 1]) part(g, box(0.14, h + 0.2, 0.14), TIMBER, k * w / 2, h / 2, d / 2, 0, 0, rand(-0.05, 0.05));
-  part(g, box(0.85, 1.5, 0.1), '#4a3524', -w * 0.18, 0.75, d / 2 + 0.03, 0, 0, rand(-0.06, 0.06)); part(g, box(0.5, 0.45, 0.1), '#2b2018', w * 0.28, 1.2, d / 2 + 0.03); part(g, box(0.62, 0.09, 0.14), TIMBER, w * 0.28, 1.2, d / 2 + 0.05, 0, 0, 0.6);
+  part(g, box(0.85, 1.5, 0.1), '#4a3524', -w * 0.18, 0.75, d / 2 + 0.03, 0, 0, rand(-0.06, 0.06)); part(g, box(0.5, 0.45, 0.1), '#2b2018', w * 0.28, 1.2, d / 2 + 0.03); abode(x, z, ry, d / 2, -w * 0.18, w * 0.28, 1.2, 0.1); part(g, box(0.62, 0.09, 0.14), TIMBER, w * 0.28, 1.2, d / 2 + 0.05, 0, 0, 0.6);
   part(g, prism(w + 0.7, d + 1, 1.8), thatch, 0, h - 0.12); s.solid(roofHull(w + 0.7, d + 1, 1.8), 0, h - 0.12, 0, { hard: false });
   for (let i = 0; i < 4; i++) part(g, blob(rand(0.3, 0.5), 0), thatch, rand(-w / 2, w / 2), h + 0.25, pick([-1, 1]) * (d / 2 + 0.05)).scale.y = 0.5;
   part(g, box(1, 0.07, 0.8), WOOD, rand(-1, 1), h + 0.75, d * 0.34, 0.8, rand(-0.3, 0.3)); s.done();
@@ -345,6 +350,7 @@ function hall(x, z, ry, { w, d, h, wall = STONE, roof = '#6f7785', rh = d * 0.5,
   if (h > 3.4) for (let i = 0; i < n; i++) { const px = -w / 2 + (i + 0.5) * w / n; if (Math.abs(px) < door * 0.8) continue; part(g, arch(0.9, 1.7, 0.2), '#33404d', px, h * 0.4, d / 2); }
   part(g, arch(door, Math.min(h * 0.85, door * 1.5), 0.3), '#7a4630', 0, stilts, d / 2);
   part(g, prism(w + 0.9, d + 1.2, rh), roof, 0, stilts + h - 0.05); solid(roofHull(w + 0.9, d + 1.2, rh), 0, stilts + h - 0.05, 0, { hard: false });
+  if (!stilts && w < 23) abode(x, z, ry, d / 2, 0, -Math.max(door * 1.05, w * 0.32), 1.5);
   if (crossed) for (const s of [-1, 1]) cross(g, GOLD, s * (w / 2 + 0.2), stilts + h + rh - 0.1, 0, 1.2); done();
 }
 function round(x, z, r, h, { wall = STONE, roof = '#a34d39', holes = false } = {}) { // dovecote or gaol
@@ -429,7 +435,7 @@ function districts() {
   for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) tree(-66 + j * 6, 78 + i * 8, true, true);
 }
 
-const STACKS = [[17, 12], [-18, 10], [-14.5, 53], [15, 70], [15, 88], [63, -24], [92, -46], [62, -104], [90, 25], [91, 74], [111, 57], [-70, -24], [-88, -34], [-74, -66], [24, -73], [-18, -74], [-27, 38], [43, 30], [38, 54], [-74, 58], [-106, 70], [56, 88], [28, -31], [-28, -32]];
+export const STACKS = [[17, 12], [-18, 10], [-14.5, 53], [15, 70], [15, 88], [63, -24], [92, -46], [62, -104], [90, 25], [91, 74], [111, 57], [-70, -24], [-88, -34], [-74, -66], [24, -73], [-18, -74], [-27, 38], [43, 30], [38, 54], [-74, 58], [-106, 70], [56, 88], [28, -31], [-28, -32]];
 function fillDistricts(f, pyramid) {
   for (const [x, z] of STACKS) f.spawn('stack', x, z); // somewhere to hide
   const row = (kind, x, z, n, dx, dz = 0, ry = 0) => { for (let i = 0; i < n; i++) f.spawn(kind, x + i * dx, z + i * dz, { ry }); };

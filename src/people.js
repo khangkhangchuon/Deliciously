@@ -1,7 +1,7 @@
 // The villagers: who they are, what they do all day, and how they lose their Faith.
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
-import { FAITH as F, MISCHIEF as M, ORDERS as O, THEFT as T, DAY, SUSPICION as S, KILLERS } from './tune.js';
+import { FAITH as F, MISCHIEF as M, ORDERS as O, THEFT as T, SUSPICION as S, KILLERS } from './tune.js';
 import { part, box, cyl, blob, bake, model } from './build.js';
 import { SOLID, kindModel } from './world.js';
 import { lootName, FOOD, FOOLS, hatShape } from './loot.js';
@@ -10,6 +10,8 @@ import { Priest, NAMES as PRIESTLY } from './priest.js';
 import { Butcher, Wolf, Archer, Knight, Hound, Goose, findPerches } from './killers.js';
 import { Life } from './life.js';
 import { Gossip } from './gossip.js';
+import { Gear, ITEMS } from './gear.js';
+import { Night, nightclothes } from './night.js';
 import { partOf, NEWS } from './day.js';
 import { sound } from './sound.js';
 
@@ -103,13 +105,14 @@ class Villager {
     this.mine = false; this.state = 'wander'; this.t = rand(0, 3); this.goal = null; this.calm = 99; this.voice = rand(0.75, 1.5);
     this.cool = {}; this.times = {}; this.words = ''; this.wordsT = 0; this.pop = ''; this.popT = 0;
     this.hat = this.m.hat; this.chatter = rand(4, 30);
-    this.loss = null; this.belief = new Map(); this.sleeper = kind !== 'soldier' && Math.random() < DAY.sleepers;
+    this.loss = null; this.belief = new Map(); this.m.night = nightclothes(this.m); this.role = null; this.heard = 0;
   }
   say(key, o = {}) { this.speak(fill(key, { item: lootName(this.item), ...o })); }
   speak(text) { this.words = text; this.wordsT = 3; if (flatDist(this.pos, this.people.ram.pos) < 18) sound.mumble(this.voice); }
-  asleep() { return this.state === 'sleep'; }
+  asleep() { return this.state === 'sleep' || this.state === 'sleepwalk'; }
+  inside() { return this.state === 'sleep' || this.state === 'stir'; }
   idle() { return this.state === 'wander' && !this.loss?.noticed; }
-  wake() { if (this.asleep()) { this.say('wake'); this.cool.awake = 30; this.go('wander', 1); } }
+  wake() { if (this.asleep()) this.people.night.rouse(this); }
   busy() { return this.state === 'accuse' || this.state === 'argue' || this.state === 'accused'; }
 
   // Every crime comes through here. Repeating one on the same person works less well each time.
@@ -121,12 +124,14 @@ class Villager {
     this.faith -= hit; this.calm = 0; this.pop = `-${Math.round(hit)}${weak ? '!' : ''}`; this.popT = 1.4;
     return hit;
   }
-  go(state, t, goal = null) { this.state = state; this.t = t; this.goal = goal; this.way = null; this.wayT = 0; }
+  go(state, t, goal = null) {
+    const was = this.inside(), now = state === 'sleep' || state === 'stir'; if (was !== now && this.abode) { const p = now ? this.abode.sill : this.abode.door; this.pos.set(p.x, 0, p.z); this.prev.copy(this.pos); this.gowned = was || now; }
+    this.kneel = false; this.state = state; this.t = t; this.goal = goal; this.way = null; this.wayT = 0; }
 
   // Head for a point, feeling for a way round anything solid. Returns the distance left.
   walk(to, speed, dt, ghost = false) {
     const whole = flatDist(to, this.pos);
-    if (whole > 5 && ['accuse', 'snitch', 'babble', 'tempt', 'seek', 'ask', 'fetch', 'bed', 'tell'].includes(this.state)) { // a long way: use the map
+    if (whole > 5 && ['accuse', 'snitch', 'babble', 'tempt', 'seek', 'ask', 'fetch', 'bed', 'tell', 'drunk', 'pray', 'sleepwalk', 'tryst'].includes(this.state)) { // a long way: use the map
       if ((this.wayT -= dt) <= 0 || !this.way || flatDist(this.way, this.pos) < 0.6) { this.wayT = 0.6; this.way = this.people.nav.next(this.pos, to) ?? to; }
       this.walkTo(this.way, speed, dt, ghost); return whole;
     }
@@ -157,25 +162,26 @@ class Villager {
     for (const k in this.cool) this.cool[k] -= dt;
     const P = this.people, ram = P.ram, near = flatDist(this.pos, ram.pos);
     if (this.mine) return this.revel(dt);
-    if (this.loss && !this.asleep()) this.missing(dt); // may send them somewhere new
+    if (P.part !== 'night') this.gowned = false;
+    if (this.loss && !this.asleep() && !this.loss.night) this.missing(dt); // may send them somewhere new
     const g = this.goal;
     if (this.calm > F.calmAfter) this.faith = Math.min(this.start, this.faith + F.recover * dt);
     if (near < 14 && this.state === 'wander' && (this.chatter -= dt) <= 0) { this.chatter = rand(18, 45); this.speak(LINES[this.trade]); }
-    if (near < 0.95 && ram.pos.y < 1.3 && !ram.hidden && !this.asleep()) { // people are never knocked about, they just hop aside
+    if (near < 0.95 && ram.pos.y < 1.3 && !ram.hidden && !this.asleep() && !this.inside()) { // people are never knocked about, they just hop aside
       // Anyone with somewhere to be slips round him instead of backing off.
       const a = Math.atan2(this.pos.x - ram.pos.x, this.pos.z - ram.pos.z) + (this.state === 'accuse' || this.state === 'tell' || this.state === 'snitch' || this.state === 'ask' || this.state === 'seek' || this.state === 'fetch' ? 1.4 : 0);
       if (!P.blocked(this.pos, a, 0.5)) { this.pos.x += Math.sin(a) * 6 * dt; this.pos.z += Math.cos(a) * 6 * dt; }
       if (!(this.cool.bump > 0)) { this.cool.bump = 5; this.say('bump'); }
     }
+    if (P.night.step(this, dt, near)) return;
     switch (this.state) {
       case 'wander':
         if (this.loss?.noticed) return this.investigate();
-        if (P.part === 'night' && this.sleeper && !(this.cool.awake > 0)) return this.go('bed', 40, this.home);
+        if (P.night.bedtime(this)) return;
         if (g) { if (this.walk(g, 1.5, dt) < 0.4 || this.t <= 0) this.go('wander', rand(1.5, 5)); }
         else if (near < 4) { this.faceTo(ram.pos, dt); if (this.t <= -4) this.t = 0.5; } // what is that ram doing?
         else if (this.t <= 0) this.go('wander', 9, new THREE.Vector3(this.home.x + rand(-1, 1) * this.roam * P.range(), 0, this.home.z + rand(-1, 1) * this.roam * P.range()));
         break;
-      case 'bed': if (this.walk(g, 2, dt) < 1.2 || this.t <= 0) this.go('sleep', 0); break;
       case 'sleep': if (P.part !== 'night') { this.go('wander', rand(0, 3)); } else if (near < 14 && !(this.cool.snore > 0)) { this.cool.snore = rand(6, 11); this.words = 'Zzz...'; this.wordsT = 3; } break;
       case 'chat': { // g = { who, secret, talk, line, close }
         const o = g.who; if (o.state !== 'chat' || o.goal.who !== this || this.t <= 0 || g.talk <= 0) { this.cool.chat = Math.max(this.cool.chat ?? 0, 12); return this.go('wander', 1); }
@@ -267,7 +273,7 @@ class Villager {
         break;
       case 'tempt':
         if (g.mine || this.t <= 0) return done();
-        if (this.walk(g.pos, 4.5, dt) < 1.6) { this.say('tempt'); const hit = g.lose('tempted', O.tempt); if (!g.busy()) g.go('argue', 2.5, this); P.ui.note(`${this.name} works on ${g.name}. Faith -${Math.round(hit)}`); done(); }
+        if (this.walk(g.pos, 4.5, dt) < 1.6) { this.say('tempt'); const hit = g.lose('tempted', O.tempt); if (!g.busy() && !g.inside()) g.go('argue', 2.5, this); P.ui.note(`${this.name} works on ${g.name}. Faith -${Math.round(hit)}`); done(); }
         break;
       case 'riot': {
         if (this.t <= 0) return done();
@@ -284,19 +290,20 @@ class Villager {
 
   draw(dt, alpha, time) {
     const { root, torso, head, arms, legs } = this.m;
+    root.visible = !this.inside(); const N = this.m.night; if (N.gown.visible !== !!this.gowned) { N.gown.visible = N.cap.visible = N.candle.visible = !!this.gowned; this.m.cap.visible = !this.gowned; }
     const far = root.position.distanceToSquared(this.people.ram.pos) > 110 * 110;
     root.position.lerpVectors(this.prev, this.pos, alpha); root.rotation.y = this.prevYaw + (this.yaw - this.prevYaw) * alpha;
     if (far) return;
     const walking = this.speed > 0.1, dance = this.mine && this.state === 'revel' && !this.goal, run = Math.min(1, this.speed / 5);
     this.phase += dt * (walking ? 4 + this.speed * 2.2 : dance ? 9 : 2);
-    const s = Math.sin(this.phase), asleep = this.asleep(), angry = this.state === 'argue' || this.state === 'flee' || this.state === 'snitch' || this.state === 'accuse';
-    root.rotation.x = asleep ? -1.45 : 0; root.position.y = asleep ? 0.3 + s * 0.02 : walking ? Math.abs(s) * 0.06 : dance ? Math.abs(s) * 0.22 : 0;
+    const s = Math.sin(this.phase), walker = this.state === 'sleepwalk', angry = this.state === 'argue' || this.state === 'flee' || this.state === 'snitch' || this.state === 'accuse';
+    root.rotation.x = 0; root.position.y = this.kneel ? -0.28 : walking ? Math.abs(s) * 0.06 : dance ? Math.abs(s) * 0.22 : 0;
     legs.forEach((l, i) => { l.rotation.x = (walking ? s * (0.45 + run * 0.5) : dance ? Math.max(0, s * (i ? 1 : -1)) * -0.9 : 0) * (i ? 1 : -1); });
     arms.forEach((a, i) => {
       const k = i ? -1 : 1; a.rotation.z = -k * (dance ? 2.5 + s * 0.3 : 0.12);
-      a.rotation.x = dance ? 0 : angry ? -2 + Math.sin(time * 14 + i * 2) * 0.5 : walking ? s * 0.6 * k : (this.state === 'chat' || this.state === 'talk') && i ? -0.9 + Math.sin(time * 6 + this.phase) * 0.35 : Math.sin(this.phase * 0.5) * 0.06;
+      a.rotation.x = dance ? 0 : walker ? -1.5 + s * 0.05 : this.kneel ? -2 : this.gowned && i && !angry ? -1.1 : angry ? -2 + Math.sin(time * 14 + i * 2) * 0.5 : walking ? s * 0.6 * k : (this.state === 'chat' || this.state === 'talk') && i ? -0.9 + Math.sin(time * 6 + this.phase) * 0.35 : Math.sin(this.phase * 0.5) * 0.06;
     });
-    torso.rotation.z = dance ? s * 0.14 : 0; head.rotation.z = dance ? -s * 0.25 : 0; head.rotation.x = walking ? run * 0.12 : this.state === 'eat' ? 0.3 + s * 0.15 : 0;
+    torso.rotation.z = dance ? s * 0.14 : this.state === 'drunk' ? Math.sin(time * 1.7) * 0.22 : 0; head.rotation.z = dance ? -s * 0.25 : 0; head.rotation.x = walking ? run * 0.12 : this.state === 'eat' ? 0.3 + s * 0.15 : 0;
   }
 }
 
@@ -308,7 +315,7 @@ export class People {
     this.nav = new Nav(field, ram); this.life = new Life(scene, field, this.nav, ram);
     const line = new THREE.BufferGeometry(); line.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
     this.rope = new THREE.Line(line, new THREE.LineBasicMaterial({ color: '#5b3a22' })); this.rope.frustumCulled = false; scene.add(this.rope);
-    this.spots = this.findSpots(); this.perches = findPerches(field, RAPIER.Ray); this.gates = [[0, 108], [-108, 0], [108, 0], [0, -108]].map(([x, z]) => ({ x, z })); this.reset();
+    this.gear = new Gear(this); this.night = new Night(this); field.onKnock = p => this.night.knock(p); this.spots = this.findSpots(); this.perches = findPerches(field, RAPIER.Ray); this.gates = [[0, 108], [-108, 0], [108, 0], [0, -108]].map(([x, z]) => ({ x, z })); this.reset();
   }
   reset() {
     for (const f of this.foes ?? []) f.gone(); const holy = [...PRIESTLY].sort(() => Math.random() - 0.5);
@@ -316,10 +323,10 @@ export class People {
     for (const v of this.all) this.scene.remove(v.m.root);
     this.dropMesh(); this.held = null; this.clock = 0; this.won = false; this.ui.quiet();
     const names = [...NAMES].sort(() => Math.random() - 0.5);
-    this.all = WHO.map((w, i) => new Villager(this, w, names[i])); this.gossip = new Gossip(this); this.part = 'dawn';
+    this.all = WHO.map((w, i) => new Villager(this, w, names[i])); this.night.house(); this.gossip = new Gossip(this); this.part = 'dawn';
     for (const st of this.stands?.values() ?? []) if (!st.gone) { this.field.remove(st); this.field.total--; }
     for (const t of [...this.field.things.values()]) if (t.owner || t.on) this.field.remove(t);
-    this.stands = new Map(); this.all.forEach((v, i) => { const p = this.spots[i]; this.stands.set(v, this.field.spawn('stand', p.x, p.z, { ry: p.ry })); this.keep(v, v.item); if (v.hat) this.keep(v, `hat_${v.hat}`); });
+    this.stands = new Map(); this.all.forEach((v, i) => { const p = this.spots[i]; this.stands.set(v, this.field.spawn('stand', p.x, p.z, { ry: p.ry })); this.keep(v, v.item); if (v.hat) this.keep(v, `hat_${v.hat}`); }); this.gear.reset();
   }
   // --- Belongings: everyone keeps theirs on a little table by their door ---
   findSpots() {
@@ -340,8 +347,8 @@ export class People {
   loosen(t) { t.on = null; t.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true); }
   rob(t) { // it's gone. How long until they notice, and what will they conclude?
     const v = t.owner; t.on = null; if (v.mine) return; const d = flatDist(v.pos, this.ram.pos), caught = d < 14 && !v.asleep() && !this.fooled(v) && this.canSee(v), k = this.crime(v, 'theft'); if (v.loss) return;
-    v.loss = { kind: t.kind, k, t: caught ? 1.5 : T.unnoticed + (d > 14 ? T.away : 0), noticed: false, ram: caught ? T.caught : 0, blame: new Map(), asked: new Set(), age: 0 };
-    this.ui.note(caught ? `${v.name} SAW thee take their ${lootName(t.kind)}!` : `Taken: ${v.name}'s ${lootName(t.kind)}. ${k > 1 ? 'Nobody saw.' : 'Somebody saw!'} Leave it by someone before they notice.`);
+    v.loss = { kind: t.kind, k, t: caught ? 1.5 : T.unnoticed + (d > 14 ? T.away : 0), noticed: false, night: v.inside(), ram: caught ? T.caught : 0, blame: new Map(), asked: new Set(), age: 0 };
+    this.ui.note(caught ? `${v.name} SAW thee take their ${lootName(t.kind)}!` : `Taken: ${v.name}'s ${lootName(t.kind)}. ${k > 1 ? 'Nobody saw.' : 'Somebody saw!'} ${v.inside() ? 'They will not notice until dawn.' : 'Leave it by someone before they notice.'}`);
   }
   range() { return this.part === 'dawn' ? 0.45 : this.part === 'day' ? 1.2 : 1; }
 
@@ -355,16 +362,16 @@ export class People {
   lying(owner) { for (const t of this.field.things.values()) if (t.owner === owner && !t.on) return t; }
   faith() { return this.all.reduce((s, v) => s + v.faith, 0) / this.all.length; }
   faithful() { return this.all.filter(v => !v.mine); }
-  chance(v) { return THREE.MathUtils.clamp((F.temptable - v.faith) / (F.temptable - F.certain), 0, 1); }
+  chance(v) { const soft = v.state === 'drunk' ? 20 : v.kneel ? 12 : 0; return THREE.MathUtils.clamp((F.temptable + soft - v.faith) / (F.temptable - F.certain), 0, 1); } // ale helps, and so doth being mistaken for an angel
 
   // --- Being watched ---
   innocent() { // just a sheep, doing sheep things
-    const r = this.ram; if (this.hue > 0) return false; return (!!r.hidden && !r.hidden.seen) || (!this.held && !r.tow && r.speed < 4 && this.life.flock(r.pos));
+    const r = this.ram; if (this.hue > 0) return false; return (!!r.hidden && !r.hidden.seen) || (!this.held && !r.tow && (this.gear.fleece > 0 ? r.speed < 7 : r.speed < 4 && this.life.flock(r.pos)));
   }
   meek() { const r = this.ram; return r.grazing && !this.held && !r.tow; } // grazing alone: a black ram with no flock is still a bit odd
   fooled(v) { return !!this.ram.hat && FOOLS[this.ram.hat.slice(4)].includes(v.kind); }
   canSee(v) {
-    if (v.asleep()) return false;
+    if (v.asleep() || v.inside() || v.state === 'drunk' || v.state === 'tryst' || v.kneel) return false; // eyes shut, or only for each other
     const p = this.ram.pos, a = Math.atan2(p.x - v.pos.x, p.z - v.pos.z); if (Math.abs(Math.atan2(Math.sin(a - v.yaw), Math.cos(a - v.yaw))) > 1.7) return false;
     this.ray.origin.x = v.pos.x; this.ray.origin.z = v.pos.z; this.ray.dir.x = Math.sin(a); this.ray.dir.z = Math.cos(a);
     return !this.field.world.castRay(this.ray, flatDist(p, v.pos), true, undefined, undefined, undefined, this.ram.body, c => !this.field.things.has(c.parent()?.handle));
@@ -385,7 +392,7 @@ export class People {
     if (this.hue > 0) return; this.suspicion = Math.min(100, this.suspicion + n);
     for (const notch of S.notches) if (this.suspicion >= notch && this.floor < notch) {
       this.floor = notch;
-      if (notch === 25) this.arrive(Butcher, 'Suspicion hath a notch! Gristle the Butcher is in town. He likes his sheep QUIET.');
+      if (notch === 25 && this.part === 'night') this.ui.note('Suspicion hath a notch! Gristle the Butcher will be here at dawn.'); else if (notch === 25) this.arrive(Butcher, 'Suspicion hath a notch! Gristle the Butcher is in town. He likes his sheep QUIET.');
       if (notch === 50) { this.arrive(Archer, 'Another notch! Quill the Archer is on the rooftops, and Biscuit the Hound hath thy scent.'); this.arrive(Hound, 'Another notch! Quill the Archer is on the rooftops, and Biscuit the Hound hath thy scent.'); }
       if (notch === 75) this.arrive(Knight, 'The last notch! Sir Reginald rides in. Sidestep his charge!');
     }
@@ -411,13 +418,14 @@ export class People {
       o.use = { label: this.held.kind.startsWith('hat_') ? 'wear it' : `eat the ${lootName(this.held.kind)}` }; o.kick = { label: `fling the ${lootName(this.held.kind)}` };
     } else if (this.ram.tow) { o.steal = { label: 'let go' };
     } else {
-      const t = this.loose(); if (t) o.steal = { t, label: `take ${t.owner && !t.owner.mine ? `${t.owner.name}'s` : t.priest ? `${t.priest.name}'s` : 'the'} ${t.priest ? 'HAT' : lootName(t.kind)}` };
+      const swap = this.gear.held && this.gear.here(), t = this.loose(); if (swap) o.steal = { swap, label: `swap for the ${ITEMS[swap.kind].name}` }; else if (t) o.steal = { t, label: `take ${t.owner && !t.owner.mine ? `${t.owner.name}'s` : t.priest ? `${t.priest.name}'s` : 'the'} ${t.priest ? 'HAT' : lootName(t.kind)}` };
       else { const w = this.nearThing(2.6, t => t.k.mass > 14); if (w) o.steal = { tow: w, label: `drag the ${lootName(w.kind)}` }; }
       const k = this.nearThing(2, t => t.k.mass <= 20 && !t.priest); if (k) o.kick = { t: k, label: `kick the ${lootName(k.kind)}` };
       const h = this.nearThing(2.7, t => t.kind === 'stack' || t.kind === 'cart'); o.hide = h ? { h, label: `hide in the ${h.kind === 'cart' ? 'cart' : 'hay'}` } : { label: 'play innocent' };
     }
-    const g = near.find(v => !(v.cool.gossip > 0) && !v.busy() && !v.asleep() && v.state !== 'tell'); if (g) o.gossip = { v: g, label: `whisper to ${g.name}` };
-    const b = near.filter(v => !(v.cool.offer > 0)).sort((x, y) => x.faith - y.faith)[0]; if (b) o.offer = { v: b, chance: this.chance(b), label: `${b.asleep() ? 'tempt the dreams of' : 'tempt'} ${b.name}` };
+    if (this.gear.held) o.gear = { label: ITEMS[this.gear.held].use };
+    const g = near.find(v => !(v.cool.gossip > 0) && !v.busy() && !v.asleep() && !v.inside() && v.state !== 'tell'), z = near.find(v => v.asleep() && !v.dreamt); if (z) o.gossip = { v: z, dream: true, label: `whisper ${z.name} a dream` }; else if (g) o.gossip = { v: g, label: `whisper to ${g.name}` };
+    const b = near.filter(v => !(v.cool.offer > 0) && v.state !== 'stir').sort((x, y) => x.faith - y.faith)[0]; if (b) o.offer = { v: b, chance: this.chance(b), label: `${b.asleep() ? 'tempt the dreams of' : 'tempt'} ${b.name}` };
     return o;
   }
   doorOf(p, owner) { const d = v => Math.min(flatDist(v.pos, p), this.stands.get(v)?.gone === undefined ? flatDist(this.stands.get(v).pos, p) : 99); return this.faithful().filter(v => v !== owner && d(v) < F.frameRange).sort((a, b) => d(a) - d(b))[0]; }
@@ -432,7 +440,7 @@ export class People {
   steal() {
     if (this.held) return this.drop();
     if (this.ram.tow) { this.ram.tow = null; return; }
-    const o = this.options().steal; if (!o) return;
+    const o = this.options().steal; if (!o) return; if (o.swap) return this.gear.grab(o.swap);
     if (o.tow) { this.ram.tow = o.tow; return sound.bite(); }
     const { t } = o; if (t.priest) { this.field.remove(t); this.hold('hat_priest'); this.crime(null, 'hat'); for (const v of this.around(t.priest.pos, 14)) v.lose('hat', 12); this.ui.note(`Thou hast ${t.priest.name}'s hat, and he hath not noticed. Yet.`); return sound.bite(); }
     const owned = t.on; if (owned) this.rob(t); if (t.k.pieces) this.field.total--;
@@ -452,13 +460,13 @@ export class People {
     const { kind, owner } = t;
     if (FOOD.has(kind) && this.foes.some(f => f.feed?.(t) || f.feast?.(t))) { if (t.k.pieces) this.field.total--; return; } // hounds and bishops first
     if (FOOD.has(kind)) { // the hungry can't resist
-      const v = this.around(t.pos, 5, v => v.folk.weak === 'food' && !v.busy())[0];
+      const v = this.around(t.pos, 5, v => v.folk.weak === 'food' && !v.busy() && !v.asleep() && !v.inside())[0];
       if (v) { this.field.remove(t); if (t.k.pieces) this.field.total--; const hit = v.lose('food', F.food); v.say('eat'); v.go('eat', 3, t.pos.clone()); this.ui.note(`${v.name} breaks their fast. Faith -${Math.round(hit)}`); return; }
     }
     if (!owner || owner.mine) return; const mark = this.doorOf(t.pos, owner);
     if (mark) this.ui.note(flatDist(t.pos, owner.home) > F.ownerRange ? `${owner.name} will never look this far away.` : `${owner.name}'s ${lootName(kind)}, found by ${mark.name}? How dreadful.${owner.belief.has(mark) ? ' And after all those rumours...' : ''}`);
   }
-  whisper() { if (this.gossip.menu) { this.gossip.menu = null; return; } const o = this.options().gossip; if (o) this.gossip.open(o.v); }
+  whisper() { if (this.gossip.menu) { this.gossip.menu = null; return; } const o = this.options().gossip; if (o?.dream) this.night.menu(o.v); else if (o) this.gossip.open(o.v); }
   offer() {
     this.ram.bleat(); const o = this.options().offer; if (!o) return;
     const { v, chance } = o, dreaming = v.asleep(); v.cool.offer = dreaming ? 12 : 3;
@@ -466,7 +474,7 @@ export class People {
     if (chance > 0 && Math.random() < chance) {
       v.faith = 0; v.mine = true; v.m.horns.visible = true; v.say('accept'); v.go('revel', 4); v.cool.order = 4; sound.corrupt();
       this.ui.note(`${v.title} is thine.`); if (this.held?.owner === v) this.held.owner = null;
-    } else if (dreaming) { v.say('dream'); this.ui.note(`${v.name} takes thee for a dream, and rolls over.`); } else { v.say('refuse'); v.faith = Math.min(v.start, v.faith + F.refusal); v.go('snitch', 40, { x: this.ram.pos.x, z: this.ram.pos.z }); this.ui.note(`${v.name} runs to tell the priest!`); }
+    } else if (dreaming) { v.say('dream'); this.ui.note(`${v.name} takes thee for a dream, and rolls over.`); } else if (v.state === 'drunk') { v.speak('Who said that? Was it thee, moon?'); this.ui.note(`${v.name} will not remember this.`); } else if (v.kneel) { v.speak('An angel! With a cold!'); this.ui.note(`${v.name} takes thee for a voice from Heaven. A hoarse one.`); } else { v.say('refuse'); v.faith = Math.min(v.start, v.faith + F.refusal); v.go('snitch', 40, { x: this.ram.pos.x, z: this.ram.pos.z }); this.ui.note(`${v.name} runs to tell the priest!`); }
   }
   // --- What the ram can do with things ---
   use() {
@@ -504,7 +512,7 @@ export class People {
   }
   splat(p, t) { // a flung thing has burst over somebody
     for (const pr of this.foes) if (flatDist(p, pr.pos) < 2.4 && pr.pos.y < 2) { pr.hit(t.kind); this.ui.note(`${pr.name} is ${{ hive: 'busy with bees', sack: 'blinded with flour', barrel: 'soaked in ale' }[t.kind] ?? 'splattered'}!`); }
-    const hit = this.around(p, 2.4); if (!hit.length) return; const k = this.crime(hit[0], 'mess');
+    const hit = this.around(p, 2.4, v => !v.inside()); if (!hit.length) return; const k = this.crime(hit[0], 'mess');
     for (const v of hit) {
       v.lose('mess', M.mess * k); if (t.kind === 'hive') { v.say('bees'); v.go('flee', 5, { x: p.x, z: p.z }); continue; }
       const n = this.around(v.pos, 9, o => !hit.includes(o) && !o.busy())[0]; // somebody must be to blame
@@ -552,8 +560,8 @@ export class People {
 
   step(dt) {
     if (this.won || this.lost) return;
-    this.clock += dt; const part = partOf(this.clock); if (part !== this.part) { this.part = part; sound.bell(); this.ui.note(NEWS[part]); if (part === 'dawn') sound.cock(); if (part === 'night') { this.arrive(Wolf, `${NEWS.night} A wolf is over the wall, and it fears the light.`); sound.howl(); } }
-    this.gossip.step(dt); this.life.step(dt); for (const f of [...this.foes]) f.step(dt); const r = this.ram;
+    this.clock += dt; const part = partOf(this.clock); if (part !== this.part) { this.part = part; sound.bell(); this.gear.restock(); this.ui.note(NEWS[part]); if (part === 'dawn') { sound.cock(); this.night.rise(); if (this.floor >= 25 && !this.foes.some(f => f.key === 'butcher')) this.foes.push(new Butcher(this, ...pick(this.gates.map(g => [g.x, g.z])))); } if (part === 'night') { this.night.fall(); this.arrive(Wolf, `${NEWS.night} A wolf is about, and it fears the light.`); sound.howl(); } }
+    this.gossip.step(dt); this.life.step(dt); this.gear.step(dt); for (const f of [...this.foes]) f.step(dt); const r = this.ram;
     if (!this.foes.some(f => f.hunting() || (f.constructor !== Goose && flatDist(f.pos, r.pos) < S.near))) this.soothe(dt * (this.innocent() ? M.calmInnocent : this.meek() ? M.calm * 3 : M.calm));
     if (this.hue > 0) {
       this.hue -= dt; if ((this.hueT -= dt) <= 0) { this.hueT = 2.4; sound.bell(); this.raise(r.pos, 400); for (const v of this.around(r.pos, 16, v => !v.asleep()).slice(0, 2)) v.say('shout'); }
@@ -577,7 +585,7 @@ export class People {
     if (this.all.every(v => v.mine)) this.won = true;
   }
   draw(dt, alpha, time) {
-    for (const v of this.all) v.draw(dt, alpha, time); for (const f of this.foes) f.draw(dt, alpha, time); this.life.draw(time);
+    for (const v of this.all) v.draw(dt, alpha, time); for (const f of this.foes) f.draw(dt, alpha, time); this.life.draw(time); this.gear.draw(time); this.night.draw(time);
     const t = this.ram.tow; this.rope.visible = !!t; if (!t) return;
     const f = this.ram.forward(), p = this.ram.pos, a = this.rope.geometry.attributes.position; a.setXYZ(0, p.x + f.x * 0.9, p.y + 0.5, p.z + f.z * 0.9); a.setXYZ(1, t.pos.x, t.pos.y + 0.1, t.pos.z); a.needsUpdate = true;
   }
